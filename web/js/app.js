@@ -4241,7 +4241,7 @@ function showModalEditAbsen(tanggal) {
   
   Swal.fire({
     title: `<div class="text-lg font-bold mt-2">Tgl ${tanggal} ${currentBulan}</div>`, width: '600px',
-    html: `${btnToggleAdmin}${uiAdminGuru}<div class="flex items-stretch justify-between gap-2 mb-3 bg-slate-700/50 p-2 rounded-lg border border-slate-500 shadow-inner w-full h-10"><button id="btn-qr-modal" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold flex justify-center items-center gap-1 transition"><i class="fa-solid fa-camera text-xs"></i> <span class="hidden sm:inline">QR Scan</span><span class="sm:hidden">QR</span></button><button id="btn-face-modal" class="flex-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded text-[10px] font-bold flex justify-center items-center gap-1 transition"><i class="fa-solid fa-face-viewfinder text-xs"></i> <span class="hidden sm:inline">Face Scan</span><span class="sm:hidden">Face</span></button><input type="text" id="input-ket-kehadiran-masal" value="${ketMasalDB}" class="flex-1 w-0 bg-black/50 border border-white/30 rounded px-2 text-[10px] sm:text-[11px] text-center text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition" placeholder="Ket. Masal..."><button id="btn-hadir-semua" class="flex-1 bg-green-600 hover:bg-green-700 text-white rounded text-[10px] font-bold flex justify-center items-center gap-1 transition"><i class="fa-solid fa-check-double text-xs"></i> <span class="hidden sm:inline">Masal Hadir</span><span class="sm:hidden">Hadir</span></button><button id="btn-kosongkan-absen" onclick="hapusPilihanAbsen(${tanggal})" title="Kosongkan Data — hapus status H/S/I/A/D dari database" class="p-2 bg-red-600/20 hover:bg-red-600 text-red-400 hover:text-white rounded-lg transition border border-red-500/30 shadow-sm flex items-center justify-center"><i class="fa-solid fa-eraser text-base"></i></button></div><details class="bg-black/30 border border-white/10 rounded-lg mb-3 px-3 py-2 text-left"><summary class="text-[11px] font-bold text-amber-300 cursor-pointer select-none"><i class="fa-solid fa-book-open-reader"></i> Agenda Guru / Jurnal Harian</summary><div class="grid grid-cols-2 gap-2 mt-2 text-[10px]"><div><label class="text-slate-400 font-bold">Hari/Tanggal</label><input id="j_tanggal" readonly value="${tanggal} ${currentBulan} ${currentTahun}" class="w-full bg-black/40 border border-white/10 rounded px-2 py-1 text-slate-300 outline-none"></div><div><label class="text-slate-400 font-bold">Pertemuan Ke-</label><input id="j_pertemuan" type="number" min="1" placeholder="otomatis" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div><label class="text-slate-400 font-bold" title="Otomatis sinkron jadwal & Master Jam Pelajaran — dapat diedit">Jam ke</label><input id="j_jamke" value="${escJs(jamkeOtomatis)}" placeholder="mis. 1" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalKD}</label><input id="j_kd" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalMateri}</label><input id="j_materi" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalKBM}</label><textarea id="j_kbm" rows="2" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></textarea></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalMasalah}</label><textarea id="j_masalah" rows="2" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></textarea></div><div class="col-span-2"><label class="text-slate-400 font-bold">Keterangan Pencapaian</label><input id="j_pencapaian" placeholder="mis. 28 dari 32 siswa tuntas" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div></div></details><div id="qr-kamera-bar-modal" class="hidden mb-3 flex items-center gap-2 bg-slate-800/70 border border-white/10 rounded-lg px-2 py-1.5"><span class="text-[9px] uppercase tracking-wider text-slate-400 shrink-0"><i class="fa-solid fa-camera-rotate mr-1"></i>Kamera</span><select id="qr-kamera-modal" class="flex-1 min-w-0 bg-slate-800 border border-white/10 text-white text-[10px] rounded px-1.5 py-1 focus:outline-none focus:border-blue-500" title="Pilih kamera pemindai QR (Depan/Belakang/kamera lain)"></select></div><div id="qr-reader-in-modal" class="w-full hidden border-2 border-blue-500 rounded-lg mb-3"></div><div id="face-reader-wrap" class="hidden"></div><div id="toast-scan-inline" class="hidden items-center justify-center gap-1.5 mb-3 px-3 py-2 rounded-lg text-xs font-bold text-white shadow-lg border bg-emerald-600/90 border-emerald-400/60"></div><div class="flex items-center gap-1.5 mb-2"><div class="relative flex-1 min-w-0"><i class="fa-solid fa-magnifying-glass absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 text-[10px] pointer-events-none"></i><input type="text" id="cari-nama-masal" autocomplete="off" placeholder="Cari Nama / NIS siswa..." oninput="cariNamaMasal()" onkeydown="if(event.key==='Enter'){event.preventDefault();cariNamaMasalLompat(event.shiftKey?-1:1);}" class="w-full bg-black/40 border border-white/20 rounded-lg pl-7 pr-2 py-1.5 text-[11px] text-white placeholder-slate-500 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition"></div><span id="cari-nama-info" class="text-[9px] text-slate-400 tabular-nums whitespace-nowrap w-16 text-right"></span><button type="button" onclick="cariNamaMasalLompat(-1)" class="p-1.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-lg transition" title="Hasil sebelumnya (Shift+Enter)"><i class="fa-solid fa-chevron-up text-[10px]"></i></button><button type="button" onclick="cariNamaMasalLompat(1)" class="p-1.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-lg transition" title="Hasil berikutnya (Enter)"><i class="fa-solid fa-chevron-down text-[10px]"></i></button><button type="button" id="cari-nama-bersih" onclick="bersihkanCariNamaMasal()" class="p-1.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-lg transition" title="Bersihkan pencarian"><i class="fa-solid fa-xmark text-[10px]"></i></button></div><div class="flex items-center justify-between px-2 pt-2 pb-1"><span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider"><i class="fa-solid fa-user-group"></i> Nama Siswa (${listMuridKelas.length})</span><button id="btn-urut-nama-modal" onclick="toggleUrutNamaModal()" class="inline-flex items-center gap-1 text-[9px] px-2 py-0.5 rounded bg-slate-700/70 hover:bg-slate-600 text-slate-300 hover:text-white transition" title="Urutkan Nama Siswa (A-Z / Z-A)"><i class="fa-solid fa-sort"></i> Urutkan</button></div><div id="daftar-siswa-modal" class="max-h-[35vh] overflow-y-auto px-2 text-left custom-scrollbar border-t border-white/10 pt-2">${siswaListHTML}</div>`,
+    html: `${btnToggleAdmin}${uiAdminGuru}<div class="flex items-stretch justify-between gap-2 mb-3 bg-slate-700/50 p-2 rounded-lg border border-slate-500 shadow-inner w-full h-10"><button id="btn-qr-modal" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold flex justify-center items-center gap-1 transition"><i class="fa-solid fa-camera text-xs"></i> <span class="hidden sm:inline">QR Scan</span><span class="sm:hidden">QR</span></button><button id="btn-face-modal" class="flex-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded text-[10px] font-bold flex justify-center items-center gap-1 transition"><i class="fa-solid fa-face-viewfinder text-xs"></i> <span class="hidden sm:inline">Face Scan</span><span class="sm:hidden">Face</span></button><input type="text" id="input-ket-kehadiran-masal" value="${ketMasalDB}" class="flex-1 w-0 bg-black/50 border border-white/30 rounded px-2 text-[10px] sm:text-[11px] text-center text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition" placeholder="Ket. Masal..."><button id="btn-hadir-semua" class="flex-1 bg-green-600 hover:bg-green-700 text-white rounded text-[10px] font-bold flex justify-center items-center gap-1 transition"><i class="fa-solid fa-check-double text-xs"></i> <span class="hidden sm:inline">Masal Hadir</span><span class="sm:hidden">Hadir</span></button><button id="btn-kosongkan-absen" onclick="hapusPilihanAbsen(${tanggal})" title="Kosongkan Data — hapus status H/S/I/A/D dari database" class="p-2 bg-red-600/20 hover:bg-red-600 text-red-400 hover:text-white rounded-lg transition border border-red-500/30 shadow-sm flex items-center justify-center"><i class="fa-solid fa-eraser text-base"></i></button></div><details id="jurnal-accordion" class="bg-black/30 border border-white/10 rounded-lg mb-3 px-3 py-2 text-left"><summary class="text-[11px] font-bold text-amber-300 cursor-pointer select-none flex items-center justify-between"><span><i class="fa-solid fa-book-open-reader mr-1"></i> Agenda Guru / Jurnal Harian</span><span id="j_status_label" class="text-[9px] font-normal text-slate-400"></span></summary><input type="hidden" id="j_existing_id" value=""><div class="grid grid-cols-2 gap-2 mt-2 text-[10px]"><div><label class="text-slate-400 font-bold">Hari/Tanggal</label><input id="j_tanggal" readonly value="${tanggal} ${currentBulan} ${currentTahun}" class="w-full bg-black/40 border border-white/10 rounded px-2 py-1 text-slate-300 outline-none"></div><div><label class="text-slate-400 font-bold">Pertemuan Ke-</label><input id="j_pertemuan" type="number" min="1" placeholder="otomatis" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div><label class="text-slate-400 font-bold" title="Otomatis sinkron jadwal & Master Jam Pelajaran — dapat diedit">Jam ke</label><input id="j_jamke" value="${escJs(jamkeOtomatis)}" placeholder="mis. 1" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalKD}</label><input id="j_kd" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalMateri}</label><input id="j_materi" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalKBM}</label><textarea id="j_kbm" rows="2" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></textarea></div><div class="col-span-2"><label class="text-slate-400 font-bold">${lblJurnalMasalah}</label><textarea id="j_masalah" rows="2" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></textarea></div><div class="col-span-2"><label class="text-slate-400 font-bold">Keterangan Pencapaian</label><input id="j_pencapaian" placeholder="mis. 28 dari 32 siswa tuntas" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1 text-white outline-none focus:border-amber-400"></div></div></details><div id="qr-kamera-bar-modal" class="hidden mb-3 flex items-center gap-2 bg-slate-800/70 border border-white/10 rounded-lg px-2 py-1.5"><span class="text-[9px] uppercase tracking-wider text-slate-400 shrink-0"><i class="fa-solid fa-camera-rotate mr-1"></i>Kamera</span><select id="qr-kamera-modal" class="flex-1 min-w-0 bg-slate-800 border border-white/10 text-white text-[10px] rounded px-1.5 py-1 focus:outline-none focus:border-blue-500" title="Pilih kamera pemindai QR (Depan/Belakang/kamera lain)"></select></div><div id="qr-reader-in-modal" class="w-full hidden border-2 border-blue-500 rounded-lg mb-3"></div><div id="face-reader-wrap" class="hidden"></div><div id="toast-scan-inline" class="hidden items-center justify-center gap-1.5 mb-3 px-3 py-2 rounded-lg text-xs font-bold text-white shadow-lg border bg-emerald-600/90 border-emerald-400/60"></div><div class="flex items-center gap-1.5 mb-2"><div class="relative flex-1 min-w-0"><i class="fa-solid fa-magnifying-glass absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 text-[10px] pointer-events-none"></i><input type="text" id="cari-nama-masal" autocomplete="off" placeholder="Cari Nama / NIS siswa..." oninput="cariNamaMasal()" onkeydown="if(event.key==='Enter'){event.preventDefault();cariNamaMasalLompat(event.shiftKey?-1:1);}" class="w-full bg-black/40 border border-white/20 rounded-lg pl-7 pr-2 py-1.5 text-[11px] text-white placeholder-slate-500 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition"></div><span id="cari-nama-info" class="text-[9px] text-slate-400 tabular-nums whitespace-nowrap w-16 text-right"></span><button type="button" onclick="cariNamaMasalLompat(-1)" class="p-1.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-lg transition" title="Hasil sebelumnya (Shift+Enter)"><i class="fa-solid fa-chevron-up text-[10px]"></i></button><button type="button" onclick="cariNamaMasalLompat(1)" class="p-1.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-lg transition" title="Hasil berikutnya (Enter)"><i class="fa-solid fa-chevron-down text-[10px]"></i></button><button type="button" id="cari-nama-bersih" onclick="bersihkanCariNamaMasal()" class="p-1.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-lg transition" title="Bersihkan pencarian"><i class="fa-solid fa-xmark text-[10px]"></i></button></div><div class="flex items-center justify-between px-2 pt-2 pb-1"><span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider"><i class="fa-solid fa-user-group"></i> Nama Siswa (${listMuridKelas.length})</span><button id="btn-urut-nama-modal" onclick="toggleUrutNamaModal()" class="inline-flex items-center gap-1 text-[9px] px-2 py-0.5 rounded bg-slate-700/70 hover:bg-slate-600 text-slate-300 hover:text-white transition" title="Urutkan Nama Siswa (A-Z / Z-A)"><i class="fa-solid fa-sort"></i> Urutkan</button></div><div id="daftar-siswa-modal" class="max-h-[35vh] overflow-y-auto px-2 text-left custom-scrollbar border-t border-white/10 pt-2">${siswaListHTML}</div>`,
     background: '#1e293b', color: '#fff', showCancelButton: true, confirmButtonText: '<i class="fa-solid fa-save"></i> Simpan', cancelButtonText: 'Batal',
         didOpen: () => {
       document.getElementById('btn-hadir-semua').addEventListener('click', () => document.querySelectorAll('.radio-h').forEach(r => { r.checked = true; r.dataset.on = '1'; }));
@@ -4262,22 +4262,55 @@ function showModalEditAbsen(tanggal) {
       // antara label wajah `akun.nis_nip` dan nama radio `absen_<absensi.NIS>`).
       const tandaiHadirWajah = (nis) => tandaiHadirScan(nis);
       document.getElementById('btn-face-modal').addEventListener('click', () => { if (html5QrcodeScanner) { try { const prevClear2 = html5QrcodeScanner.clear && html5QrcodeScanner.clear(); if (prevClear2 && prevClear2.catch) prevClear2.catch(() => {}); } catch (e) {} html5QrcodeScanner = null; } const fwQr = document.getElementById('qr-reader-in-modal'); if (fwQr) fwQr.classList.add('hidden'); const fwQrBar = document.getElementById('qr-kamera-bar-modal'); if (fwQrBar) fwQrBar.classList.add('hidden'); const fwFace = document.getElementById('face-reader-wrap'); if (!fwFace) return; fwFace.classList.remove('hidden'); if (window.FaceWajah) { window.FaceWajah.mulaiPindaiWajahAbsen(listMuridKelas, { wrap: fwFace, onMatch: tandaiHadirWajah }); } });
-      // Pertemuan ke- otomatis: lanjut dari jurnal terakhir guru+kelas+mapel+tahun ini
+      // Muat existing Agenda/Jurnal atau hitung Pertemuan ke- otomatis
       (async () => {
         try {
-          const nipGuru = (currentUser.role !== 'murid') ? (currentUser.user["ID Akun Guru"] || '') : '';
+          const nipGuru = (currentUser.role !== 'murid') ? (currentUser.user["ID Akun Guru"] || currentUser.user["NIP"] || '') : '';
           if (!nipGuru) return;
           const kelasJ = document.getElementById('select-kelas')?.value || '';
           const mapelRawJ = document.getElementById('select-mapel')?.value || '';
           const mapelJ = mapelRawJ.includes('|') ? mapelRawJ.split('|')[1] : mapelRawJ;
-          const { data, error } = await supaClient.from('jurnal_guru')
-            .select('pertemuan')
-            .eq('nis_guru', nipGuru).eq('kelas', kelasJ).eq('mapel', mapelJ).eq('tahun', currentTahun)
-            .order('pertemuan', { ascending: false }).limit(1);
-          const next = (!error && data && data[0]) ? (data[0].pertemuan + 1) : 1;
-          const elP = document.getElementById('j_pertemuan');
-          if (elP && !elP.value) elP.value = next;
-        } catch (e) { console.warn('Auto pertemuan:', e); }
+          const tglLengkap = tanggalLengkapAbsen(tanggal);
+
+          // 1. Cek apakah sudah ada jurnal pada tanggal, kelas, mapel, dan guru ini
+          const { data: existingData } = await supaClient.from('jurnal_guru')
+            .select('*')
+            .eq('nis_guru', nipGuru).eq('kelas', kelasJ).eq('mapel', mapelJ).eq('tanggal', tglLengkap)
+            .maybeSingle();
+
+          if (existingData) {
+            const elId = document.getElementById('j_existing_id');
+            const elP = document.getElementById('j_pertemuan');
+            const elJ = document.getElementById('j_jamke');
+            const elKd = document.getElementById('j_kd');
+            const elMat = document.getElementById('j_materi');
+            const elKbm = document.getElementById('j_kbm');
+            const elMas = document.getElementById('j_masalah');
+            const elCap = document.getElementById('j_pencapaian');
+            const elLbl = document.getElementById('j_status_label');
+            const elAcc = document.getElementById('jurnal-accordion');
+
+            if (elId) elId.value = existingData.id || '';
+            if (elP) elP.value = existingData.pertemuan || 1;
+            if (elJ && existingData.jam_ke) elJ.value = existingData.jam_ke;
+            if (elKd) elKd.value = existingData.kompetensi_dasar || '';
+            if (elMat) elMat.value = existingData.materi || '';
+            if (elKbm) elKbm.value = existingData.kegiatan_kbm || '';
+            if (elMas) elMas.value = existingData.permasalahan || '';
+            if (elCap) elCap.value = existingData.pencapaian || '';
+            if (elLbl) elLbl.innerHTML = '<span class="text-emerald-400 font-bold"><i class="fa-solid fa-check mr-1"></i>Sudah Tercatat</span>';
+            if (elAcc) elAcc.open = true;
+          } else {
+            // Jika belum ada pada tanggal ini, cari pertemuan tertinggi sebelumnya untuk saran next pertemuan
+            const { data, error } = await supaClient.from('jurnal_guru')
+              .select('pertemuan')
+              .eq('nis_guru', nipGuru).eq('kelas', kelasJ).eq('mapel', mapelJ).eq('tahun', currentTahun)
+              .order('pertemuan', { ascending: false }).limit(1);
+            const next = (!error && data && data[0]) ? (data[0].pertemuan + 1) : 1;
+            const elP = document.getElementById('j_pertemuan');
+            if (elP && !elP.value) elP.value = next;
+          }
+        } catch (e) { console.warn('Auto/Load jurnal:', e); }
       })();
     },
     preConfirm: () => {
@@ -4295,8 +4328,9 @@ function showModalEditAbsen(tanggal) {
       });
       const inputEl = document.getElementById('input-ket-kehadiran-masal');
       const jd = (id) => (document.getElementById(id)?.value || '').trim();
-      const jurnalRaw = { pertemuan: jd('j_pertemuan'), kd: jd('j_kd'), materi: jd('j_materi'), kbm: jd('j_kbm'), masalah: jd('j_masalah'), jam_ke: jd('j_jamke'), pencapaian: jd('j_pencapaian') };
-      const isiJurnal = jurnalRaw.kd || jurnalRaw.materi || jurnalRaw.kbm || jurnalRaw.masalah;
+      const existingId = jd('j_existing_id');
+      const jurnalRaw = { id: existingId, pertemuan: jd('j_pertemuan'), kd: jd('j_kd'), materi: jd('j_materi'), kbm: jd('j_kbm'), masalah: jd('j_masalah'), jam_ke: jd('j_jamke'), pencapaian: jd('j_pencapaian') };
+      const isiJurnal = jurnalRaw.kd || jurnalRaw.materi || jurnalRaw.kbm || jurnalRaw.masalah || jurnalRaw.pencapaian;
       if (isiJurnal && (!/^\d+$/.test(jurnalRaw.pertemuan) || parseInt(jurnalRaw.pertemuan, 10) < 1)) {
         Swal.showValidationMessage('Pertemuan ke- harus berupa angka minimal 1.'); return false;
       }
@@ -4314,7 +4348,7 @@ function showModalEditAbsen(tanggal) {
       const fwFaceW = document.getElementById('face-reader-wrap');
       if (fwFaceW) fwFaceW.classList.add('hidden');
     }
-  }).then((res) => {
+  }).then(async (res) => {
     if (!res.isConfirmed || !res.value) return;
     const nisDihapus = res.value.nisDihapus || [];
     if (res.value.absenList.length > 0) {
@@ -4324,7 +4358,9 @@ function showModalEditAbsen(tanggal) {
     } else if (nisDihapus.length > 0) {
       hapusAbsenDikosongkan(tanggal, nisDihapus, 0);
     }
-    if (res.value.jurnal) simpanJurnalGuru(tanggal, res.value.jurnal);
+    if (res.value.jurnal) {
+      await simpanJurnalGuru(tanggal, res.value.jurnal);
+    }
   });
 }
 
@@ -4512,41 +4548,52 @@ async function hapusAbsenDikosongkan(tanggal, nisList, jumlahSimpan = 0) {
   }
 }
 
-/** Simpan Agenda/Jurnal Harian Guru (upsert per guru+kelas+mapel+tahun+pertemuan).
- *  Kolom kegiatan harian (Administrasi Guru): hari, jam_ke (sinkron jadwal), pencapaian. */
+/** Simpan Agenda/Jurnal Harian Guru (upsert per guru+kelas+mapel+tahun+pertemuan atau id).
+ *  Kolom kegiatan harian (Administrasi Guru): hari, jam_ke (sinkron jadwal), pencapaian, status_verifikasi. */
 async function simpanJurnalGuru(tanggal, jurnal) {
   if (!bolehSimpanAbsen()) return;
-  const nipGuru = currentUser.user["ID Akun Guru"] || currentUser.user["NIP"] || "";
+  const nipGuru = (currentUser.role !== 'murid') ? (currentUser.user["ID Akun Guru"] || currentUser.user["NIP"] || "") : "";
   if (!nipGuru) { showToast('error', 'Jurnal: akun tidak memiliki NIP.'); return; }
   const pertemuan = parseInt(jurnal.pertemuan, 10);
   if (!pertemuan || pertemuan < 1) { showToast('error', 'Jurnal: nomor pertemuan tidak valid.'); return; }
-  const mapelRaw = document.getElementById('select-mapel').value || "";
+  const mapelRaw = document.getElementById('select-mapel')?.value || "";
   const mapel = mapelRaw.includes('|') ? mapelRaw.split('|')[1] : mapelRaw;
   const kelas = document.getElementById('select-kelas')?.value || "";
   const smt = ['Juli','Agustus','September','Oktober','November','Desember'].includes(currentBulan) ? 'Ganjil' : 'Genap';
+  const tglLengkap = tanggalLengkapAbsen(tanggal);
   try {
-    const { error } = await supaClient.from('jurnal_guru').upsert({
+    const payload = {
       nis_guru: nipGuru,
-      tanggal: tanggalLengkapAbsen(tanggal),
+      tanggal: tglLengkap,
       kelas: kelas,
       mapel: mapel,
       pertemuan: pertemuan,
       tahun: currentTahun,
       semester: smt,
       bulan: currentBulan,
-      kompetensi_dasar: jurnal.kd,
-      materi: jurnal.materi,
-      kegiatan_kbm: jurnal.kbm,
-      permasalahan: jurnal.masalah,
-      hari: hariDariTanggalLengkap(tanggalLengkapAbsen(tanggal)),
+      kompetensi_dasar: jurnal.kd || '',
+      materi: jurnal.materi || '',
+      kegiatan_kbm: jurnal.kbm || '',
+      permasalahan: jurnal.masalah || '',
+      hari: hariDariTanggalLengkap(tglLengkap),
       jam_ke: jurnal.jam_ke || '',
       pencapaian: jurnal.pencapaian || '',
       updated_at: new Date().toISOString()
-    }, { onConflict: 'nis_guru,kelas,mapel,tahun,pertemuan' });
-    if (error) throw error;
+    };
+
+    if (jurnal.id) {
+      const { error } = await supaClient.from('jurnal_guru').update(payload).eq('id', jurnal.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supaClient.from('jurnal_guru').upsert(payload, { onConflict: 'nis_guru,kelas,mapel,tahun,pertemuan' });
+      if (error) throw error;
+    }
     showToast('success', `Jurnal pertemuan ke-${pertemuan} tersimpan`);
+    if (typeof currentTabAdminGuru !== 'undefined' && currentTabAdminGuru === 'kegiatan') {
+      try { renderTabAdminGuru(); } catch (e) {}
+    }
   } catch (e) {
-    Swal.fire({ icon: 'error', title: 'Jurnal Gagal', text: e.message || '', background: '#1e293b', color: '#fff' });
+    Swal.fire({ icon: 'error', title: 'Jurnal Gagal Disimpan', text: e.message || '', background: '#1e293b', color: '#fff' });
   }
 }
 
@@ -26094,6 +26141,7 @@ async function renderKegiatanHarian(box) {
             <button onclick="formKegiatanHarian(null)" class="bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition shadow flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> <span>Buat Baru</span></button>
             <button onclick="exportKegiatanHarianExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition flex items-center gap-1.5" title="Export Excel"><i class="fa-solid fa-file-excel"></i> <span>Excel</span></button>
             <button onclick="cetakKegiatanHarianPDF()" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition flex items-center gap-1.5" title="Cetak / Export PDF"><i class="fa-solid fa-file-pdf"></i> <span>Cetak PDF</span></button>
+            <label class="cursor-pointer bg-teal-700 hover:bg-teal-600 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition flex items-center gap-1.5" title="Import data dari Excel"><i class="fa-solid fa-file-import"></i> <span>Import</span><input type="file" accept=".xlsx,.xls" class="hidden" onchange="importKegiatanHarianExcel(this)"></label>
             ${kegiatanDipilihIds.size > 0 ? `
               <button onclick="hapusMassalKegiatanHarian()" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition flex items-center gap-1.5 animate-pulse" title="Hapus Terpilih"><i class="fa-solid fa-trash-can"></i> <span>Hapus (${kegiatanDipilihIds.size})</span></button>
               ${isAdmin ? `<button onclick="verifikasiMassalKegiatanHarian()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition flex items-center gap-1.5" title="Verifikasi Terpilih"><i class="fa-solid fa-stamp"></i> <span>Verifikasi (${kegiatanDipilihIds.size})</span></button>` : ''}
@@ -26172,6 +26220,27 @@ function togglePilihSemuaKegiatan(diceklis) {
   renderTabAdminGuru();
 }
 
+/** Hitung Jam ke- untuk modal formKegiatanHarian dan perbarui elemen #kh_jamke */
+function updateJamKeKegiatanHarian() {
+  try {
+    const tgl = document.getElementById('kh_tanggal')?.value || '';
+    const kelas = document.getElementById('kh_kelas')?.value || '';
+    const mapel = document.getElementById('kh_mapel')?.value || '';
+    const nip = nipGuruAktif();
+    if (!tgl || !kelas || !mapel) return;
+    const hari = hariDariTanggalLengkap(tgl);
+    const jamke = cariJamKeJadwal(hari, kelas, mapel, nip);
+    const elJ = document.getElementById('kh_jamke');
+    if (elJ && jamke && !elJ.dataset.edited) elJ.value = jamke;
+    // Isi datalist opsi jam (semua slot hari itu dari master jam pelajaran)
+    const dl = document.getElementById('kh_jamke_list');
+    if (dl) {
+      const slots = daftarJamPelajaranHari(hari);
+      dl.innerHTML = slots.map(e => `<option value="${escJs(e.jamKe || '')}"></option>`).join('');
+    }
+  } catch (e) { /* silent */ }
+}
+
 /** Modal Tambah/Edit Kegiatan Harian Guru */
 async function formKegiatanHarian(id, duplikatData = null) {
   let r = {};
@@ -26188,11 +26257,41 @@ async function formKegiatanHarian(id, duplikatData = null) {
     }
   } catch (e) { return showToast('error', e.message || 'Gagal memuat.'); }
 
-  const listKelas = urutAz([...new Set((masterDataCache || []).map(m => mdVal(m, "Tingkat/Kelas", "tingkat_kelas")).filter(Boolean))]);
-  const listMapel = urutAz([...new Set((masterDataCache || []).map(m => m["Mata Pelajaran"]).filter(Boolean))]);
+  const isAdmin = isAdminAktif();
+  const nip = nipGuruAktif();
+
+  // Filter Kelas yang diampu guru (dari cacheJadwal + wali kelas)
+  let listKelas = urutAz([...new Set((masterDataCache || []).map(m => mdVal(m, "Tingkat/Kelas", "tingkat_kelas")).filter(Boolean))]);
+  if (!isAdmin && nip) {
+    const kelasDiampu = [
+      ...(cacheJadwal || [])
+        .filter(j => String(j["ID Akun Guru"] || '') === String(nip) && String(j["Tahun"] || '') === String(currentTahun))
+        .map(j => String(j["Tingkat/Kelas"] || '').trim()).filter(Boolean),
+      ...waliKelasAktif()
+    ];
+    const setKelas = [...new Set(kelasDiampu)];
+    if (setKelas.length > 0) listKelas = urutAz(setKelas.filter(k => listKelas.includes(k) || !listKelas.includes(k)));
+  }
+
+  // Filter Mapel yang diampu guru
+  let listMapel = urutAz([...new Set((masterDataCache || []).map(m => m["Mata Pelajaran"]).filter(Boolean))]);
+  if (!isAdmin && nip) {
+    const mapelDiampu = mapelDiampuAktif();
+    if (mapelDiampu.length > 0) {
+      const filtered = listMapel.filter(m => mapelDiampu.some(md => m.toLowerCase().includes(md.toLowerCase()) || md.toLowerCase().includes(m.toLowerCase())));
+      if (filtered.length > 0) listMapel = filtered;
+    }
+  }
+
   const defaultTgl = r.tanggal ? String(r.tanggal).slice(0, 10) : new Date().toISOString().slice(0, 10);
   const defaultPertemuan = isDuplikat ? (parseInt(r.pertemuan, 10) || 1) + 1 : (r.pertemuan || 1);
   const defaultStatus = r.status_verifikasi || 'Draft';
+  const defaultJamKe = r.jam_ke || (() => {
+    try {
+      const hari = hariDariTanggalLengkap(defaultTgl);
+      return cariJamKeJadwal(hari, r.kelas || '', r.mapel || '', nip);
+    } catch (e) { return ''; }
+  })();
 
   const modalTitle = isDuplikat ? 'Gandakan Kegiatan Harian' : (isEdit ? 'Edit Kegiatan Harian' : 'Tambah Kegiatan Harian Baru');
 
@@ -26203,27 +26302,28 @@ async function formKegiatanHarian(id, duplikatData = null) {
       <div class="text-left text-[11px] text-slate-300 mt-2 grid grid-cols-2 gap-3 max-h-[68vh] overflow-y-auto px-1 custom-scrollbar">
         <div>
           <label class="font-bold text-amber-300">Kelas *</label>
-          <select id="kh_kelas" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
+          <select id="kh_kelas" onchange="updateJamKeKegiatanHarian()" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
             ${listKelas.map(k => `<option value="${escJs(k)}" ${k === (r.kelas || '') ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
           </select>
         </div>
         <div>
           <label class="font-bold text-amber-300">Mata Pelajaran *</label>
-          <select id="kh_mapel" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
+          <select id="kh_mapel" onchange="updateJamKeKegiatanHarian()" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
             ${listMapel.map(m => `<option value="${escJs(m)}" ${m === (r.mapel || '') ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
           </select>
         </div>
         <div>
           <label class="font-bold text-amber-300">Hari/Tanggal *</label>
-          <input id="kh_tanggal" type="date" value="${escJs(defaultTgl)}" style="color-scheme:dark;" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
+          <input id="kh_tanggal" type="date" value="${escJs(defaultTgl)}" onchange="updateJamKeKegiatanHarian()" style="color-scheme:dark;" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
         </div>
         <div>
           <label class="font-bold text-amber-300">Pertemuan Ke- *</label>
           <input id="kh_pertemuan" type="number" min="1" value="${escJs(defaultPertemuan)}" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
         </div>
         <div>
-          <label class="font-bold text-amber-300">Jam ke</label>
-          <input id="kh_jamke" value="${escJs(r.jam_ke || '')}" placeholder="mis. 1-2 atau 1" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
+          <label class="font-bold text-amber-300">Jam ke <span class="text-slate-500 font-normal">(otomatis)</span></label>
+          <input id="kh_jamke" value="${escJs(defaultJamKe)}" placeholder="mis. 1-2 atau 1" list="kh_jamke_list" oninput="this.dataset.edited='1'" class="w-full bg-black/40 border border-white/20 rounded px-2 py-1.5 mt-1 text-white outline-none focus:border-sky-400">
+          <datalist id="kh_jamke_list"></datalist>
         </div>
         <div>
           <label class="font-bold text-amber-300">Status Verifikasi</label>
@@ -26265,6 +26365,7 @@ async function formKegiatanHarian(id, duplikatData = null) {
         </div>
       </div>`,
     background: '#1e293b', color: '#fff', showCancelButton: true, confirmButtonText: '<i class="fa-solid fa-save mr-1"></i> Simpan',
+    didOpen: () => { updateJamKeKegiatanHarian(); },
     preConfirm: () => {
       const tgl = (document.getElementById('kh_tanggal').value || '').trim();
       if (!tgl) { Swal.showValidationMessage('Hari/Tanggal wajib diisi!'); return false; }
@@ -26505,6 +26606,108 @@ function exportKegiatanHarianExcel() {
   XLSX.utils.book_append_sheet(wb, ws, "Kegiatan_Harian");
   XLSX.writeFile(wb, `Kegiatan_Harian_Guru_${(currentTahun || '').replace(/\//g, '-')}.xlsx`);
   showToast('success', 'File Excel Kegiatan Harian berhasil diunduh.');
+}
+
+/** Download template Excel import Kegiatan Harian */
+function downloadTemplateKegiatanHarian() {
+  if (typeof XLSX === 'undefined') return showToast('error', 'Library SheetJS tidak ditemukan.');
+  const headers = ['Tanggal', 'Kelas', 'Mata Pelajaran', 'Pertemuan', 'Jam Ke', 'Kompetensi Dasar / CP', 'Materi Pembahasan', 'Kegiatan KBM', 'Permasalahan', 'Keterangan Pencapaian', 'Status Verifikasi'];
+  const contoh = [new Date().toISOString().slice(0,10), '10 RPL 1', 'Pemrograman Dasar', 1, '1-2', 'KD 3.1', 'Pengenalan Algoritma', 'Ceramah & Diskusi', '-', '30 siswa tuntas', 'Draft'];
+  const ws = XLSX.utils.aoa_to_sheet([headers, contoh]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Template_Kegiatan');
+  XLSX.writeFile(wb, 'Template_Import_Kegiatan_Harian.xlsx');
+}
+
+/** Import Kegiatan Harian dari file Excel */
+async function importKegiatanHarianExcel(inputEl) {
+  if (typeof XLSX === 'undefined') return showToast('error', 'Library SheetJS tidak ditemukan.');
+  const file = inputEl?.files?.[0];
+  if (inputEl) inputEl.value = '';
+  if (!file) return;
+
+  let rows = [];
+  try {
+    const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array', cellDates: true });
+    rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+  } catch (e) {
+    return Swal.fire({ icon: 'error', title: 'Gagal membaca file', text: e.message || '', background: '#1e293b', color: '#fff' });
+  }
+
+  if (!rows.length) return showToast('error', 'File kosong atau format tidak dikenali.');
+
+  const nip = nipGuruAktif();
+  const namaBulanArr = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const get = (r, ...keys) => { for (const k of keys) { const found = Object.keys(r).find(x => x.toLowerCase().trim() === k.toLowerCase()); if (found && String(r[found]).trim()) return String(r[found]).trim(); } return ''; };
+
+  const baris = rows.map((r, i) => {
+    const tanggalRaw = get(r, 'tanggal', 'tanggal pelaksanaan');
+    const tgl = isoDariSelExcel ? isoDariSelExcel(tanggalRaw) : (tanggalRaw.length >= 8 ? tanggalRaw.slice(0, 10) : '');
+    const blnIdx = tgl ? parseInt(tgl.slice(5, 7), 10) - 1 : -1;
+    const smt = tgl ? (['07','08','09','10','11','12'].includes(tgl.slice(5,7)) ? 'Ganjil' : 'Genap') : 'Ganjil';
+    const statusRaw = get(r, 'status verifikasi', 'status');
+    const statusValid = ['Draft','Selesai','Terverifikasi'].includes(statusRaw) ? statusRaw : 'Draft';
+    const pertemuan = parseInt(get(r, 'pertemuan', 'pertemuan ke', 'ke'), 10) || (i + 1);
+    return {
+      nis_guru: nip,
+      tanggal: tgl || null,
+      hari: tgl ? hariDariTanggalLengkap(tgl) : '',
+      kelas: get(r, 'kelas', 'tingkat kelas'),
+      mapel: get(r, 'mata pelajaran', 'mapel'),
+      pertemuan,
+      jam_ke: get(r, 'jam ke', 'jam'),
+      tahun: currentTahun,
+      semester: smt,
+      bulan: blnIdx >= 0 ? namaBulanArr[blnIdx] : '',
+      kompetensi_dasar: get(r, 'kompetensi dasar / cp', 'kompetensi dasar', 'kd', 'cp'),
+      materi: get(r, 'materi pembahasan', 'materi'),
+      kegiatan_kbm: get(r, 'kegiatan kbm', 'kbm', 'kegiatan belajar mengajar'),
+      permasalahan: get(r, 'permasalahan'),
+      pencapaian: get(r, 'keterangan pencapaian', 'pencapaian'),
+      status_verifikasi: statusValid,
+      updated_at: new Date().toISOString(),
+      _rowNum: i + 2,
+      _ok: !!(tgl && get(r, 'kelas', 'tingkat kelas') && get(r, 'materi pembahasan', 'materi'))
+    };
+  });
+
+  const kolom = [
+    { k: 'tanggal', l: 'Tanggal' }, { k: 'kelas', l: 'Kelas' }, { k: 'mapel', l: 'Mapel' },
+    { k: 'pertemuan', l: 'Ptm' }, { k: 'jam_ke', l: 'Jam ke' },
+    { k: 'materi', l: 'Materi Pembahasan' }, { k: 'status_verifikasi', l: 'Status' }
+  ];
+  const barisPreview = baris.map(b => ({
+    status: b._ok ? 'ok' : 'error',
+    pesan: b._ok ? '' : 'Tanggal/Kelas/Materi kosong',
+    sel: Object.fromEntries(kolom.map(c => [c.k, { v: b[c.k] ?? '' }])),
+    raw: b
+  }));
+
+  bukaPreviewImport({
+    judul: 'Import Kegiatan Harian Guru',
+    namaFile: file.name,
+    kolom,
+    baris: barisPreview,
+    labelTerapkan: 'Import & Simpan',
+    onTerapkan: async (rowsValid) => {
+      const payload = rowsValid.map(r => r.raw).filter(r => r._ok).map(r => {
+        const { _rowNum, _ok, ...rest } = r;
+        return rest;
+      });
+      if (!payload.length) return showToast('error', 'Tidak ada baris valid untuk disimpan.');
+      Swal.fire({ title: 'Menyimpan...', allowOutsideClick: false, background: '#1e293b', color: '#fff', didOpen: () => Swal.showLoading() });
+      try {
+        const { error } = await supaClient.from('jurnal_guru').upsert(payload, { onConflict: 'nis_guru,kelas,mapel,tahun,pertemuan' });
+        if (error) throw error;
+        Swal.fire({ icon: 'success', title: 'Import Berhasil', text: `${payload.length} baris kegiatan harian tersimpan.`, background: '#1e293b', color: '#fff', timer: 2000 });
+        renderTabAdminGuru();
+      } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Gagal Import', text: e.message || '', background: '#1e293b', color: '#fff' });
+      }
+    },
+    onReupload: () => { const inp = document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.xls'; inp.onchange = () => importKegiatanHarianExcel(inp); inp.click(); },
+    extra: `<button onclick="downloadTemplateKegiatanHarian()" class="text-[10px] text-teal-400 hover:text-teal-300 underline flex items-center gap-1 mt-1"><i class="fa-solid fa-download"></i> Unduh Template Excel</button>`
+  });
 }
 
 /** Cetak / Export PDF Kegiatan Harian Guru */
