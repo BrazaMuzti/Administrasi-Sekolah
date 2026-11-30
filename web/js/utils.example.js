@@ -97,6 +97,16 @@ window.addEventListener('unhandledrejection', (ev) => {
     ev.preventDefault();
     console.warn('Sesi Supabase Auth basi terdeteksi, membersihkan token lokal:', msg);
     try { localStorage.removeItem('sisip-supabase-auth-token'); } catch (e) { /* abaikan */ }
+    // Sesi Auth STAF hilang → coba selaraskan `sisip_token` dengan sesi yang
+    // masih hidup; bila tak bisa, beri tahu login ulang (sekali, tanpa spam).
+    try {
+      if (typeof perbaikiSesiStaf === 'function'
+          && ((getCurrentUser() || {}).role || '') !== 'murid') {
+        perbaikiSesiStaf().then(r => {
+          if (r && r.status === 'kedaluwarsa') beritahuSesiStafKedaluwarsa(msg);
+        }).catch(() => beritahuSesiStafKedaluwarsa(msg));
+      }
+    } catch (e) { /* abaikan */ }
   } else if (/navigator lockmanager|acquiring an exclusive/i.test(msg)) {
     ev.preventDefault();
     console.warn('Kontensi lock Supabase Auth (biasanya karena tab lain terbuka), diabaikan:', msg);
@@ -532,9 +542,19 @@ async function akunSatu(opsi = {}) {
     p_id: opsi.id == null ? '' : String(opsi.id),
     p_mode: mode
   }, sesiRpc()));
-  if (error) { console.warn('akunSatu(' + mode + '):', error.message); return null; }
+  if (error) {
+    // "sesi tidak valid" = sesi login benar-benar ditolak server (bukan error
+    // jaringan biasa) → beri tahu SEKALI agar pengguna login ulang; sisanya
+    // cukup console.debug supaya konsol tidak banjir.
+    if (/sesi tidak valid/i.test(error.message || '')) peringatkanSesiTidakValid(mode, error.message);
+    else console.debug('akunSatu(' + mode + '):', error.message);
+    return null;
+  }
   if (data && data.status === 'success' && data.akun) return data.akun;
-  if (data && data.message) console.warn('akunSatu(' + mode + '):', data.message);
+  if (data && data.message) {
+    if (/sesi tidak valid/i.test(data.message)) peringatkanSesiTidakValid(mode, data.message);
+    else console.debug('akunSatu(' + mode + '):', data.message);
+  }
   return null;
 }
 
@@ -695,6 +715,78 @@ async function sesiLogout() {
   const { data, error } = await supaRpc('logout_sesi', { p_token: token });
   if (error) return { status: 'error', kode: (error && error.code) || '', message: error.message };
   return data || { status: 'success' };
+}
+
+/** Peringatan SEKALI-per-sesi bila server menolak sesi ("sesi tidak valid").
+ *  Dipakai pembungkus `akun*` agar toast tidak berulang-ulang, sementara
+ *  detail teknis tetap masuk konsol. */
+var _peringatanSesiTerakhir = '';
+function peringatkanSesiTidakValid(mode, pesan) {
+  const kunci = String(pesan || 'sesi tidak valid');
+  console.warn('Sesi tidak valid (' + mode + '):', kunci);
+  if (_peringatanSesiTerakhir === kunci) return; // cukup sekali per pesan
+  _peringatanSesiTerakhir = kunci;
+  try { showToast('warning', 'Sesi login Anda tidak valid lagi. Silakan login ulang.'); } catch (e) { /* abaikan */ }
+}
+
+/** Beri tahu (sekali) bahwa sesi Auth STAF sudah tidak berlaku. Tidak memaksa
+ *  logout di sini — pemanggil (mis. initApp) yang menentukan tindak lanjutnya. */
+var _sesiStafSudahDiperingatkan = false;
+function beritahuSesiStafKedaluwarsa(pesan) {
+  if (_sesiStafSudahDiperingatkan) return;
+  _sesiStafSudahDiperingatkan = true;
+  console.warn('Sesi Auth staf tidak berlaku:', pesan || '');
+  try { showToast('warning', 'Sesi login Anda sudah berakhir. Silakan login ulang.'); } catch (e) { /* abaikan */ }
+}
+
+/** [SESI STAF] Selaraskan / perbaiki sesi login staf (guru/admin).
+ *
+ *  Staf login lewat Supabase Auth (`signInWithPassword` / OAuth) sehingga
+ *  `sisip_token` = access_token JWT berumur pendek. supabase-js memperpanjangnya
+ *  di latar (`autoRefreshToken`) dan menyimpan sesi terbaru di storageKey
+ *  `sisip-supabase-auth-token`. Bila refresh gagal (token dicabut/kedaluwarsa),
+ *  listener `unhandledrejection` di atas membuang sesi Auth itu — tetapi
+ *  `sisip_token` lama tetap tersimpan, sehingga UI tampak login padahal server
+ *  melihat request sebagai `anon` (RPC menjawab "sesi tidak valid").
+ *
+ *  Fungsi ini menyelaraskan `sisip_token` dengan sesi Auth yang masih hidup, dan
+ *  bila sesi benar-benar hilang mengembalikan status 'kedaluwarsa' agar
+ *  pemanggil bisa meminta login ulang.
+ *
+ *  Kembalian: { status: 'ok' | 'diperbarui' | 'lewati' | 'kedaluwarsa' | 'gagal', pesan? } */
+async function perbaikiSesiStaf() {
+  let role = '';
+  try { role = String(((getCurrentUser() || {}).role) || '').toLowerCase(); } catch (e) { role = ''; }
+  // Murid (dan login lokal tanpa Supabase Auth) memakai token sesi_lokal, bukan
+  // JWT Supabase Auth → bukan urusan fungsi ini (diurus sesiPerpanjang()).
+  if (!role || role === 'murid') return { status: 'lewati' };
+  const token = getToken();
+  const tokenJwt = /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);
+  if (!tokenJwt) return { status: 'lewati' }; // token non-JWT → jangan diutak-atik
+  if (!supaClient || !supaClient.auth) return { status: 'gagal', pesan: 'Supabase Auth belum siap.' };
+  try {
+    // 1) Ada sesi Auth yang masih hidup? → selaraskan `sisip_token` dengannya.
+    let sesi = null;
+    try { const g = await supaClient.auth.getSession(); sesi = g && g.data && g.data.session; } catch (e) { /* lanjut */ }
+    // 2) Belum ada → coba perpanjang pakai refresh token yang tersimpan.
+    if (!sesi) {
+      try { const r = await supaClient.auth.refreshSession(); sesi = r && r.data && r.data.session; } catch (e) { /* lanjut */ }
+    }
+    if (sesi && sesi.access_token) {
+      if (getToken() !== sesi.access_token) {
+        setSession(sesi.access_token, (getCurrentUser() || {}).user || {});
+        console.info('perbaikiSesiStaf: sisip_token diselaraskan dengan sesi Auth terbaru.');
+        return { status: 'diperbarui' };
+      }
+      return { status: 'ok' };
+    }
+    // 3) Sesi Auth benar-benar hilang → tak bisa diperbaiki tanpa login ulang.
+    console.warn('perbaikiSesiStaf: sesi Auth staf tidak ditemukan/kedaluwarsa.');
+    return { status: 'kedaluwarsa', pesan: 'Sesi login Anda sudah berakhir.' };
+  } catch (e) {
+    console.warn('perbaikiSesiStaf:', e);
+    return { status: 'gagal', pesan: (e && e.message) || String(e) };
+  }
 }
 
 /** Ambil SEMUA baris dari query Supabase dengan paginasi — PostgREST maks 1000 baris/request.

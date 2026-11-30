@@ -8,7 +8,7 @@ function ambilVersiAplikasi() {
     const meta = document.querySelector('meta[name="sisip-build"]') || document.querySelector('meta[name="version"]');
     if (meta && meta.content && meta.content.trim()) return meta.content.trim();
   }
-  return '20261116c';
+  return '20261130a';
 }
 
 const VERSI_APLIKASI = ambilVersiAplikasi();
@@ -330,6 +330,22 @@ function initApp(user) {
       }).catch(e => console.warn('initApp › perpanjang sesi:', e));
     }
   } catch (e) { console.warn('initApp › perpanjang sesi:', e); }
+  // [SESI STAF] Guru/admin login lewat Supabase Auth sehingga `sisip_token` =
+  // JWT berumur pendek. Bila refresh gagal (token dicabut/kedaluwarsa), UI tetap
+  // tampak login padahal server melihat request sebagai `anon` → RPC menjawab
+  // "sesi tidak valid". Selaraskan token dengan sesi Auth yang masih hidup, atau
+  // minta login ulang (non-blocking) bila sesi benar-benar hilang.
+  try {
+    if (typeof perbaikiSesiStaf === 'function' && ((currentUser || {}).role || '') !== 'murid') {
+      perbaikiSesiStaf().then(r => {
+        if (r && r.status === 'kedaluwarsa') {
+          console.warn('initApp › sesi staf tidak berlaku:', r.pesan);
+          showToast('warning', 'Sesi Anda sudah berakhir. Silakan login ulang.');
+          setTimeout(() => logout(), 2500);
+        }
+      }).catch(e => console.warn('initApp › perbaiki sesi staf:', e));
+    }
+  } catch (e) { console.warn('initApp › perbaiki sesi staf:', e); }
   try { checkAuth(); }
   catch (e) { console.error('initApp › checkAuth:', e); }
   // Muat konfigurasi libur dari server (non-blocking) → liburConfigCache terisi nyata.
@@ -26561,9 +26577,16 @@ function bukaLompatKeHadirTatapMuka(kelas, mapel, tanggal) {
     }
     loadDataMuridDanAbsen();
     const tglHari = parseInt(String(tanggal).slice(8, 10), 10);
-    if (tglHari && typeof window.bukaInputAbsenModalMasal === 'function') {
+    // Buka modal input absen massal untuk tanggal ini. Pembuka modal yang benar
+    // adalah `openEditAbsenMasal(tanggal, isHariLibur)` — menerima NOMOR HARI
+    // (bukan tanggal penuh), sama seperti yang dipakai sel tabel absensi
+    // (`onclick="openEditAbsenMasal(d, isLibur)"`). Nama lama
+    // `bukaInputAbsenModalMasal` sudah tidak ada sehingga tombol
+    // "Sinkron ke Hadir Tatap Muka" dulu mati senyap (guard `typeof` gagal).
+    if (tglHari && typeof window.openEditAbsenMasal === 'function') {
       setTimeout(() => {
-        try { window.bukaInputAbsenModalMasal(tglHari); } catch(e){}
+        try { window.openEditAbsenMasal(tglHari); }
+        catch (e) { console.warn('bukaLompatKeHadirTatapMuka › openEditAbsenMasal:', e); }
       }, 700);
     }
   }, 400);

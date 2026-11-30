@@ -8,8 +8,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com data:; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co https:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-src 'self' https://maps.google.com https://www.google.com; worker-src 'self' blob:; manifest-src 'self'">
   <meta name="theme-color" content="#2563eb">
-  <meta name="sisip-build" content="20261116c">
-  <meta name="version" content="20261116c">
+  <meta name="sisip-build" content="20261130a">
+  <meta name="version" content="20261130a">
   <meta name="color-scheme" content="dark">
   <!-- PWA / "Pasang ke layar utama": iOS membaca meta apple-*, Android membaca manifest.json -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -22,7 +22,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css?v=20261116c">
+  <link rel="stylesheet" href="css/style.css?v=20261130a">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
   <!-- Cropper.js (potong foto siswa) — CSS di-inline karena CSP style-src tidak mengizinkan jsdelivr -->
   <style>
@@ -31,9 +31,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha256-hZaWX+kY5lZgChtWjToWj1wNPSKmAIhrtvRKZVXbAec=" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <!-- Normalisasi kelas (Tahap 3): modul murni uraian/perakitan label kelas
        ("X LP 1" ⇄ tingkat/jurusan_kode/rombel). Dimuat SEBELUM app.js. -->
-  <script src="js/kelas.js?v=20261116c"></script>
-  <script src="js/utils.js?v=20261116c"></script>
-  <script src="js/app.js?v=20261116c" defer></script>
+  <script src="js/kelas.js?v=20261130a"></script>
+  <script src="js/utils.js?v=20261130a"></script>
+  <script src="js/app.js?v=20261130a" defer></script>
   <!-- Pengenalan wajah (face-api.js) — library & model lokal (vendor/ + models/) -->
   <script src="vendor/face-api.min.js?v=20261014a" defer></script>
   <!-- Motor wajah OPSIONAL (dipilih via localStorage `sbg_wajah_motor`):
@@ -42,12 +42,19 @@
        vendor/onnx/, models/). -->
   <script src="vendor/mediapipe/vision_bundle.js?v=20261020c" defer></script>
   <script src="vendor/onnx/ort.min.js?v=20261020c" defer></script>
-  <script src="js/face.js?v=20261116c" defer></script>
+  <script src="js/face.js?v=20261130a" defer></script>
   <!-- PWA: registrasi service worker, tombol & kartu "Pasang ke layar utama" -->
-  <script src="js/install.js?v=20261116c" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="js/install.js?v=20261130a" defer></script>
+  <!-- SweetAlert2 — versi DI-PIN + SRI terverifikasi. Sebelumnya memakai
+       `sweetalert2@11` (mengambang) dengan hash lama; saat CDN menerbitkan
+       versi 11.x baru, hash tak lagi cocok → browser MEMBLOKIR skrip ini dan
+       SEMUA popup Swal (login, absen, konfirmasi) gagal tampil. Pin + hash
+       di bawah mencegah kejadian itu terulang. -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26" integrity="sha384-YSynQEAHJheMtXcWX0UbcX9moVoO5lqUapIunmQ0nJIYuYW3CdpHh4ckF/Loiasx" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- html5-qrcode — DI-PIN ke 2.3.8 (hash SRI identik pada unpkg & jsdelivr). -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8" type="text/javascript" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- SheetJS (xlsx) — DI-PIN ke 0.18.5 (versi terakhir di npm; hindari `latest`). -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js" referrerpolicy="no-referrer"></script>
 </head>
 <body class="bg-gradient-to-br from-blue-900 via-slate-800 to-slate-900 text-slate-100 min-h-screen flex font-sans overflow-hidden">
