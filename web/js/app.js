@@ -6265,6 +6265,11 @@ async function renderNilaiModule(container) {
           <button onclick="openImportExcel()" class="bg-teal-700 hover:bg-teal-600 text-white text-[9px] sm:text-[10px] px-1.5 py-1.5 rounded transition shadow-sm" title="Import Data Excel"><i class="fa-solid fa-file-import"></i></button>
           <button onclick="exportNilaiExcel()" class="bg-green-700 hover:bg-green-600 text-white text-[9px] sm:text-[10px] px-1.5 py-1.5 rounded transition" title="Export Laporan ke Excel"><i class="fa-solid fa-file-excel"></i></button>
           <button onclick="exportNilaiPDF()" class="bg-red-700 hover:bg-red-600 text-white text-[9px] sm:text-[10px] px-1.5 py-1.5 rounded transition" title="Cetak Laporan PDF"><i class="fa-solid fa-file-pdf"></i></button>
+
+          <span class="text-slate-600 px-0.5">|</span>
+          <button onclick="openImportFinalPKS()" class="bg-teal-800 hover:bg-teal-700 text-white text-[9px] sm:text-[10px] px-1.5 py-1.5 rounded flex items-center gap-1 transition shadow-sm" title="Import Nilai Lengkap: Pengetahuan, Keterampilan & Sikap (satu file)"><i class="fa-solid fa-file-import"></i> <span class="hidden sm:inline">PKS</span></button>
+          <button onclick="exportNilaiLengkapPKSExcel()" class="bg-green-800 hover:bg-green-700 text-white text-[9px] sm:text-[10px] px-1.5 py-1.5 rounded flex items-center gap-1 transition" title="Export Excel Lengkap: Pengetahuan, Keterampilan & Sikap"><i class="fa-solid fa-file-excel"></i> <span class="hidden sm:inline">PKS</span></button>
+          <button onclick="exportNilaiLengkapPKSPDF()" class="bg-red-800 hover:bg-red-700 text-white text-[9px] sm:text-[10px] px-1.5 py-1.5 rounded flex items-center gap-1 transition" title="Cetak PDF Lengkap: Pengetahuan, Keterampilan & Sikap"><i class="fa-solid fa-file-pdf"></i> <span class="hidden sm:inline">PKS</span></button>
           <button onclick="forceSyncSemuaNilai()" class="bg-yellow-600 hover:bg-yellow-500 text-white text-[9px] sm:text-[10px] px-2 py-1.5 rounded flex items-center gap-1 font-bold transition shadow-md" title="Simpan Seluruh Perubahan ke Server"><i class="fa-solid fa-cloud-arrow-up"></i> <span class="hidden sm:inline">Simpan</span></button>
         </div>
       </div>
@@ -8328,6 +8333,22 @@ function openImportExcel() {
   });
 }
 
+/** Satu sumber kebenaran: header template Excel → id elemen input/keterangan pada tabel nilai.
+ *  Spasi di header dinormalkan menjadi "_" agar cocok dengan id input
+ *  (mis. "KD A T1" → id "N_<nis>_KD_A_T1"; "Prak A_1" → "N_<nis>_Prak_A_1").
+ *  Mengembalikan:
+ *   - "KET_<nis>"      untuk header "Keterangan"
+ *   - "N_<nis>_<seg>"  untuk header kolom nilai
+ *   - null             bila header bukan kolom input (mis. label read-only "AkhirSikap")
+ *  Dipakai bersama oleh downloadTemplateExcel (menulis) & terapkanImportNilai (membaca). */
+function idInputDariHeaderNilai(headerKey, nis) {
+    const hk = String(headerKey == null ? '' : headerKey).trim();
+    if (!hk) return null;
+    if (hk === "Keterangan") return `KET_${nis}`;
+    if (hk === "AkhirSikap") return null; // kolom label hasil kalkulasi (read-only) — tidak punya input
+    return `N_${nis}_${hk.replace(/\s+/g, '_')}`;
+}
+
 function downloadTemplateExcel() {
     if (typeof XLSX === 'undefined') return Swal.fire('Error', 'Library SheetJS tidak ditemukan.', 'error');
     
@@ -8335,8 +8356,8 @@ function downloadTemplateExcel() {
     const kelas = document.getElementById('select-kelas-nilai').value;
     const cfg = configNilaiAktif;
     
-    // [UPDATE] Tambahkan Kolom No
-    let headers = ["No", "NIS", "Nama Siswa"];
+    // [UPDATE] Kolom No + NISN (NISN diisi dari data murid, tidak perlu diketik guru)
+    let headers = ["No", "NIS", "NISN", "Nama Siswa"];
     
     if (currentKategoriNilai === "Data Nilai Pengetahuan") {
         for(let i=0; i<cfg.active_kd; i++) { headers.push(`KD ${['A','B','C','D','E','F','G','H'][i]} T1`, `KD ${['A','B','C','D','E','F','G','H'][i]} T2`, `KD ${['A','B','C','D','E','F','G','H'][i]} UH`); }
@@ -8351,7 +8372,7 @@ function downloadTemplateExcel() {
         const LTRS = ['A','B','C','D'];
         for(let i=0; i<cfg.active_cp; i++) { for(let j=1; j<=cfg.active_sub_cp; j++) headers.push(`CP_${LTRS[i]}${j}`); }
         headers.push("Diri");
-        headers.push("Jurnal", "AkhirSikap", "Keterangan");
+        headers.push("Jurnal", "Keterangan");
     } else if (currentKategoriNilai === "Data Nilai Eskul") {
         headers.push("Nilai", "Keterangan");
     }
@@ -8367,18 +8388,13 @@ function downloadTemplateExcel() {
     ];
     
     listMuridKelas.forEach((m, idx) => {
-        // [UPDATE] Sisipkan Index + 1 sebagai No Absen
-        let row = [idx + 1, m.NIS, m["Nama Lengkap"]];
-        
-        // Loop dimulai dari index 3 karena 0=No, 1=NIS, 2=Nama
-        for(let i=3; i<headers.length; i++) {
-            let hk = headers[i];
-            let targetId = "";
-            if(hk === "Keterangan") targetId = `KET_${m.NIS}`;
-            else if(currentKategoriNilai === "Data Nilai Pengetahuan") targetId = `N_${m.NIS}_${hk.replace(/ /g,'_')}`;
-            else targetId = `N_${m.NIS}_${hk}`;
-            
-            let el = document.getElementById(targetId);
+        // [UPDATE] Index + 1 = No; kolom NIS & NISN ikut disertakan
+        let row = [idx + 1, m.NIS, m["NISN"] || "", m["Nama Lengkap"]];
+
+        // Loop dimulai dari index 4 (0=No, 1=NIS, 2=NISN, 3=Nama)
+        for(let i=4; i<headers.length; i++) {
+            const targetId = idInputDariHeaderNilai(headers[i], m.NIS);
+            const el = targetId ? document.getElementById(targetId) : null;
             row.push(el ? el.value : "");
         }
         dataRows.push(row);
@@ -8406,15 +8422,27 @@ async function previewImportNilai(file) {
         if(tMapel != curMapel) mismatch.push(`Mapel (File: ${tMapel} · Terbuka: ${curMapel})`);
         if(tKelas != curKelas) mismatch.push(`Kelas (File: ${tKelas} · Terbuka: ${curKelas})`);
 
-        const headers = jsonArray[6] || [];
+        const headers = (jsonArray[6] || []).map(h => String(h == null ? '' : h).trim());
+        // Deteksi kolom NIS / NISN / Nama (template baru memuat NISN; file lama tanpa NISN tetap didukung)
+        let idxNis = 1, idxNisn = -1;
+        headers.forEach((h, i) => {
+            const u = h.toUpperCase();
+            if (u === 'NIS') idxNis = i;
+            else if (u === 'NISN') idxNisn = i;
+        });
+        const idxNama = idxNisn >= 0 ? idxNisn + 1 : idxNis + 1;
+        const idxDataMulai = idxNama + 1;
+        // [GUARD] Kolom nilai tidak dikenali → pesan jelas (bukan diam-diam kosong)
+        if (idxDataMulai >= headers.length) throw new Error("Kolom nilai tidak dikenali pada file. Unduh ulang template terbaru lalu isi sesuai header yang disediakan.");
         const kolomTerisi = new Set();
         const parsed = [];
         for(let i=7; i<jsonArray.length; i++) {
             let row = jsonArray[i];
-            if(!row || !row[1]) continue;
-            const nis = String(row[1]).toString().trim();
+            if(!row || !row[idxNis]) continue;
+            const nis = String(row[idxNis]).toString().trim();
+            const nisn = idxNisn >= 0 ? String(row[idxNisn] || '').trim() : '';
             const nilai = {};
-            for(let j=3; j<headers.length; j++) {
+            for(let j=idxDataMulai; j<headers.length; j++) {
                 const headerKey = headers[j];
                 if(!headerKey) continue;
                 let val = row[j] !== undefined ? row[j] : "";
@@ -8435,20 +8463,22 @@ async function previewImportNilai(file) {
                 nilai[headerKey] = { v: val, koreksi };
                 kolomTerisi.add(headerKey);
             }
-            parsed.push({ no: row[0] || (parsed.length + 1), nis, nama: String(row[2] || '').trim(), nilai });
+            parsed.push({ no: row[0] || (parsed.length + 1), nis, nisn, nama: String(row[idxNama] || '').trim(), nilai });
         }
 
         const nisSet = new Set(listMuridKelas.map(m => String(m.NIS)));
         const baris = parsed.map(p => {
+            const sel = { no: { v: p.no }, nis: { v: p.nis }, nisn: { v: p.nisn }, nama: { v: p.nama } };
             if(!nisSet.has(p.nis) && !document.querySelector(`tr[data-nis="${p.nis}"]`)) {
-                return { status: 'bad', alasan: `NIS ${p.nis} tidak ada di daftar nilai aktif`, sel: { nis: { v: p.nis, cls: 'bad', alasan: 'NIS tidak ditemukan' }, nama: { v: p.nama } } };
+                return { status: 'bad', alasan: `NIS ${p.nis} tidak ada di daftar nilai aktif`, sel: { ...sel, nis: { v: p.nis, cls: 'bad', alasan: 'NIS tidak ditemukan' } } };
             }
             const adaData = Object.keys(p.nilai).length > 0;
-            if(!adaData) return { status: 'bad', alasan: `NIS ${p.nis} (${p.nama || '-'}): tidak ada nilai terisi`, sel: { nis: { v: p.nis }, nama: { v: p.nama } } };
+            if(!adaData) return { status: 'bad', alasan: `NIS ${p.nis} (${p.nama || '-'}): tidak ada nilai terisi`, sel };
             let status = 'ok', alasan = '';
-            const sel = { no: { v: p.no }, nis: { v: p.nis }, nama: { v: p.nama } };
             kolomTerisi.forEach(hk => {
-                const item = p.nilai[hk];
+                // [FIX] header terisi di baris lain namun KOSONG di baris ini → p.nilai[hk] undefined.
+                // Sebelumnya `.v` pada objek undefined → crash "Cannot read properties of undefined (reading 'v')".
+                const item = p.nilai[hk] || { v: '' };
                 sel[hk] = { v: item.v, cls: item.koreksi ? 'warn' : undefined, alasan: item.koreksi || undefined };
                 if(item.koreksi && status === 'ok') { status = 'warn'; }
             });
@@ -8456,7 +8486,7 @@ async function previewImportNilai(file) {
         });
 
         const kolom = [
-            { k: 'no', l: 'No' }, { k: 'nis', l: 'NIS' }, { k: 'nama', l: 'Nama' },
+            { k: 'no', l: 'No' }, { k: 'nis', l: 'NIS' }, { k: 'nisn', l: 'NISN' }, { k: 'nama', l: 'Nama' },
             ...[...kolomTerisi].map(hk => ({ k: hk, l: hk }))];
 
         bukaPreviewImport({
@@ -8479,13 +8509,11 @@ function terapkanImportNilai(rowsValid) {
         const nis = String(p.nis || '');
         if(!nis || !document.querySelector(`tr[data-nis="${nis}"]`)) return;
         Object.keys(p.nilai || {}).forEach(headerKey => {
-            let val = p.nilai[headerKey].v;
-            let targetId = "";
-            if(headerKey === "Keterangan") targetId = `KET_${nis}`;
-            else if(currentKategoriNilai === "Data Nilai Pengetahuan") targetId = `N_${nis}_${headerKey.replace(/ /g,'_')}`;
-            else targetId = `N_${nis}_${headerKey}`;
-            let inputEl = document.getElementById(targetId);
-            if(inputEl) inputEl.value = val;
+            const item = p.nilai[headerKey] || { v: '' };
+            const targetId = idInputDariHeaderNilai(headerKey, nis);
+            if(!targetId) return; // header tanpa input (mis. "AkhirSikap") → lewati
+            const inputEl = document.getElementById(targetId);
+            if(inputEl) inputEl.value = item.v;
         });
         if (currentKategoriNilai === "Data Nilai Pengetahuan") kalkulasiPengetahuan(nis, true);
         else if (currentKategoriNilai === "Data Nilai Keterampilan") kalkulasiKeterampilan(nis, true);
@@ -8495,6 +8523,357 @@ function terapkanImportNilai(rowsValid) {
     });
     Swal.fire('Sukses', `${countImport} data siswa berhasil diinput. Menyimpan...`, 'success');
     setTimeout(() => { forceSyncSemuaNilai(); }, 1500);
+}
+
+// ==========================================
+// [FITUR BARU] IMPORT & EXPORT NILAI LENGKAP (PENGETAHUAN / KETERAMPILAN / SIKAP)
+// Satu sheet ringkas: No, NIS, NISN, Nama, Pengetahuan, Keterampilan, Sikap.
+// Nilai yang diimpor = "Nilai Akhir Raport" tiap kategori; JSONB lain dipertahankan (merge).
+// ==========================================
+const KATEGORI_PKS = ["Data Nilai Pengetahuan", "Data Nilai Keterampilan", "Data Nilai Sikap"];
+
+/** Ambil peta Nilai Akhir Raport P/K/S murid utk filter aktif → { [nis]: { p, k, s } }.
+ *  Satu query (in kategori) mengikuti pola cacheNilaiPasangan di loadDataNilai. */
+async function ambilNilaiAkhirPKS() {
+  const mapel = document.getElementById('select-mapel-nilai').value;
+  const kelas = document.getElementById('select-kelas-nilai').value;
+  const { data, error } = await supaClient.from('nilai')
+    .select('nis, kategori, data')
+    .in('kategori', KATEGORI_PKS)
+    .eq('mapel', mapel).eq('ekskul', '')
+    .eq('kelas', kelas).eq('tahun', currentTahun).eq('semester', currentSemesterNilai);
+  if (error) throw error;
+  const peta = {};
+  (data || []).forEach(r => {
+    const key = String(r.nis);
+    if (!peta[key]) peta[key] = { p: "", k: "", s: "" };
+    const na = (r.data || {})["Nilai Akhir Raport"];
+    const v = (na === "" || na === null || na === undefined || isNaN(Number(na))) ? "" : Number(na);
+    if (r.kategori === KATEGORI_PKS[0]) peta[key].p = v;
+    else if (r.kategori === KATEGORI_PKS[1]) peta[key].k = v;
+    else if (r.kategori === KATEGORI_PKS[2]) peta[key].s = v;
+  });
+  return peta;
+}
+
+/** HTML rekap panjang (Pengetahuan/Keterampilan/Sikap) — sumber export Excel & PDF. */
+function getExportHTMLLengkapPKS(peta) {
+  const mapel = document.getElementById('select-mapel-nilai').value;
+  const kelas = document.getElementById('select-kelas-nilai').value;
+  const waliKelas = getNamaWaliKelas(kelas);
+  const namaGuru = currentUser && currentUser.user ? (currentUser.user["Nama Guru"] || "_____________________") : "_____________________";
+  const kepsek = namaKepsekGlobal || "_____________________";
+  const cell = (x) => (x === "" || x === null || x === undefined) ? '' : x;
+
+  const rowsHTML = urutMuridTampil().map((m, idx) => {
+    const v = (peta && peta[String(m.NIS)]) || {};
+    return `
+      <tr>
+        <td style="border:1px solid #333; padding:4px; text-align:center; width:30px;">${idx + 1}</td>
+        <td style="border:1px solid #333; padding:4px; text-align:center; width:70px;">${m["NIS"] || '-'}</td>
+        <td style="border:1px solid #333; padding:4px; text-align:center; width:80px;">${m["NISN"] || '-'}</td>
+        <td style="border:1px solid #333; padding:4px; text-align:left;">${escapeHtml(m["Nama Lengkap"] || '')}</td>
+        <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${cell(v.p)}</td>
+        <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${cell(v.k)}</td>
+        <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${cell(v.s)}</td>
+      </tr>`;
+  }).join('');
+
+  return `
+    <div style="font-family: Arial, sans-serif; color:#000; background:#fff; padding:20px;">
+      <h3 style="text-align:center; margin-bottom:5px; font-size:15px; font-weight:bold; text-transform:uppercase;">REKAP NILAI LENGKAP (PENGETAHUAN · KETERAMPILAN · SIKAP)</h3>
+      <h4 style="text-align:center; margin-top:0; margin-bottom:15px; font-size:12px;">Tahun Pelajaran: ${currentTahun} — Semester: ${currentSemesterNilai}</h4>
+      <table style="width:100%; margin-bottom:15px; border:none; font-size:11px;">
+        <tr>
+          <td style="width:50%; text-align:left; vertical-align:top; border:none;">
+            <table style="border:none;">
+              <tr><td style="padding-right:10px; font-weight:bold; border:none;">Kelas</td><td style="border:none;">: ${kelas}</td></tr>
+              <tr><td style="padding-right:10px; font-weight:bold; border:none;">Wali Kelas</td><td style="border:none;">: ${waliKelas}</td></tr>
+            </table>
+          </td>
+          <td style="width:50%; text-align:right; vertical-align:top; border:none;">
+            <table style="border:none; margin-left:auto;">
+              <tr><td style="padding-right:10px; text-align:left; font-weight:bold; border:none;">Mata Pelajaran</td><td style="text-align:left; border:none;">: ${mapel}</td></tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+      <table style="width:100%; border-collapse:collapse; font-size:10px; text-align:center;">
+        <thead>
+          <tr>
+            <th style="border:1px solid #333; padding:4px; background:#e2e8f0;">No</th>
+            <th style="border:1px solid #333; padding:4px; background:#e2e8f0;">NIS</th>
+            <th style="border:1px solid #333; padding:4px; background:#e2e8f0;">NISN</th>
+            <th style="border:1px solid #333; padding:4px; background:#e2e8f0; text-align:left;">Nama Siswa</th>
+            <th style="border:1px solid #333; padding:4px; background:#dbeafe;">Pengetahuan</th>
+            <th style="border:1px solid #333; padding:4px; background:#dcfce7;">Keterampilan</th>
+            <th style="border:1px solid #333; padding:4px; background:#fef9c3;">Sikap</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHTML}</tbody>
+      </table>
+      <table style="width:100%; margin-top:30px; border:none; text-align:center; font-size:11px;">
+        <tr>
+          <td style="width:50%; border:none; vertical-align:top;">Mengetahui,<br>Kepala Sekolah<br><br><br><br><br><b><u>${kepsek}</u></b></td>
+          <td style="width:50%; border:none; vertical-align:top;">Guru Mata Pelajaran<br><br><br><br><br><b><u>${namaGuru}</u></b></td>
+        </tr>
+      </table>
+    </div>`;
+}
+/** Export Excel (.xlsx) rekap nilai lengkap P/K/S untuk filter aktif. */
+async function exportNilaiLengkapPKSExcel() {
+  if (typeof XLSX === 'undefined') {
+    return Swal.fire({ icon: 'error', title: 'Library Hilang', text: 'Library SheetJS (XLSX) belum dimuat di index.html.', background: '#1e293b', color: '#fff' });
+  }
+  try {
+    const peta = await ambilNilaiAkhirPKS();
+    const doc = new DOMParser().parseFromString(getExportHTMLLengkapPKS(peta), 'text/html');
+    const table = pilihTabelDataExport(doc);
+    if (!table) throw new Error("Format tabel data tidak ditemukan.");
+    const wb = XLSX.utils.table_to_book(table, { sheet: "Rekap PKS" });
+    const mapel = document.getElementById('select-mapel-nilai')?.value || "Mapel";
+    const kelas = document.getElementById('select-kelas-nilai')?.value || "Kelas";
+    XLSX.writeFile(wb, `Rekap_PKS_${kelas}_${mapel}.xlsx`);
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'File Excel berhasil diunduh!', showConfirmButton: false, timer: 1500, background: '#1e293b', color: '#fff' });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal Export Excel', text: err.message, background: '#1e293b', color: '#fff' });
+  }
+}
+
+/** Cetak PDF (print preview) rekap nilai lengkap P/K/S untuk filter aktif. */
+async function exportNilaiLengkapPKSPDF() {
+  try {
+    const peta = await ambilNilaiAkhirPKS();
+    const htmlRaw = getExportHTMLLengkapPKS(peta);
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) { Swal.fire({ icon: 'error', title: 'Popup Diblokir', text: 'Izinkan popup untuk mencetak PDF.', background: '#1e293b', color: '#fff' }); return; }
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Cetak Rekap Nilai Lengkap (P/K/S)</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #000; margin: 20px; background: #fff; }
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            th, td { border: 1px solid #333; padding: 4px; font-size: 9px; text-align: center; }
+            th { background-color: #f1f5f9; }
+            @media print {
+              body { margin: 0; }
+              @page { size: landscape; }
+            }
+          </style>
+        </head>
+        <body>
+          ${htmlRaw}
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => { printWindow.print(); printWindow.close(); }, 600);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal Cetak PDF', text: err.message, background: '#1e293b', color: '#fff' });
+  }
+}
+/** Dialog import nilai lengkap P/K/S (satu file). */
+function openImportFinalPKS() {
+  Swal.fire({
+    title: '<div class="text-base font-bold text-emerald-400"><i class="fa-solid fa-file-import"></i> Import Nilai Lengkap (P/K/S)</div>',
+    html: `
+      <div class="text-sm text-slate-300 mb-4 text-left">
+        1. Unduh template (kolom: No, NIS, NISN, Nama, Pengetahuan, Keterampilan, Sikap).<br>
+        2. Isi <b>Nilai Akhir Raport</b> (angka 0-100). Kolom kosong dilewati (tidak menimpa).<br>
+        3. Upload kembali file yang sudah diisi ke sini.
+      </div>
+      <button onclick="downloadTemplateFinalPKS()" class="w-full mb-4 bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded shadow-md text-xs font-bold transition"><i class="fa-solid fa-download"></i> Download Format Template P/K/S</button>
+      <div class="border-t border-white/20 pt-4">
+          <label class="block text-left text-[10px] font-bold text-green-300 mb-1">Upload File Excel (.xlsx / .xls)</label>
+          <input type="file" id="file-import-pks" accept=".xlsx, .xls" class="w-full bg-black/40 border border-white/20 rounded p-2 text-xs text-white outline-none focus:border-green-500">
+      </div>
+    `,
+    background: '#1e293b', color: '#fff', showCancelButton: true, confirmButtonText: '<i class="fa-solid fa-table-list"></i> Pratinjau Import',
+    preConfirm: () => {
+        const file = document.getElementById('file-import-pks').files[0];
+        if(!file) { Swal.showValidationMessage('Pilih file Excel terlebih dahulu!'); return false; }
+        return file;
+    }
+  }).then(res => {
+      if(res.isConfirmed) previewImportFinalPKS(res.value);
+  });
+}
+
+/** Unduh template import P/K/S — kolom nilai sudah terisi dari Nilai Akhir Raport tersimpan. */
+async function downloadTemplateFinalPKS() {
+  if (typeof XLSX === 'undefined') return Swal.fire('Error', 'Library SheetJS tidak ditemukan.', 'error');
+  const mapel = document.getElementById('select-mapel-nilai').value;
+  const kelas = document.getElementById('select-kelas-nilai').value;
+  let peta = {};
+  try { peta = await ambilNilaiAkhirPKS(); } catch (e) { console.warn('Gagal memuat nilai P/K/S utk template:', e.message); }
+
+  const headers = ["No", "NIS", "NISN", "Nama Siswa", "Pengetahuan", "Keterampilan", "Sikap"];
+  const dataRows = [
+    ["FORMAT IMPORT NILAI LENGKAP (P/K/S)", ""],
+    ["Tahun", currentTahun],
+    ["Semester", currentSemesterNilai],
+    ["Mapel", mapel],
+    ["Kelas", kelas],
+    ["INFO", "Isi kolom Pengetahuan/Keterampilan/Sikap dengan Nilai Akhir Raport (angka 0-100). Biarkan kosong bila tidak ingin mengubah."],
+    headers
+  ];
+  listMuridKelas.forEach((m, idx) => {
+    const v = peta[String(m.NIS)] || {};
+    dataRows.push([idx + 1, m.NIS, m["NISN"] || "", m["Nama Lengkap"], v.p ?? "", v.k ?? "", v.s ?? ""]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(dataRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Template_PKS");
+  XLSX.writeFile(wb, `Template_Lengkap_PKS_${kelas}_${mapel}.xlsx`);
+}
+/** Baca & pratinjau file import P/K/S. Guard kolom + pesan jelas bila sheet tidak dikenali. */
+async function previewImportFinalPKS(file) {
+  try {
+    const jsonArray = await bacaExcelPertama(file);
+    if (jsonArray.length < 7) throw new Error("Format tidak dikenali. Gunakan template yang disediakan (unduh ulang).");
+
+    const tTahun = jsonArray[1][1], tSmt = jsonArray[2][1], tMapel = jsonArray[3][1], tKelas = jsonArray[4][1];
+    const curMapel = document.getElementById('select-mapel-nilai').value;
+    const curKelas = document.getElementById('select-kelas-nilai').value;
+
+    const mismatch = [];
+    if(tTahun != currentTahun) mismatch.push(`Tahun (File: ${tTahun} · Terbuka: ${currentTahun})`);
+    if(tSmt != currentSemesterNilai) mismatch.push(`Semester (File: ${tSmt} · Terbuka: ${currentSemesterNilai})`);
+    if(tMapel != curMapel) mismatch.push(`Mapel (File: ${tMapel} · Terbuka: ${curMapel})`);
+    if(tKelas != curKelas) mismatch.push(`Kelas (File: ${tKelas} · Terbuka: ${curKelas})`);
+
+    const headers = (jsonArray[6] || []).map(h => String(h == null ? '' : h).trim());
+    const idxOf = (nama) => headers.findIndex(h => h.toLowerCase() === nama.toLowerCase());
+    const iNis = idxOf('NIS'), iNisn = idxOf('NISN'), iNama = idxOf('Nama Siswa');
+    const iP = idxOf('Pengetahuan'), iK = idxOf('Keterampilan'), iS = idxOf('Sikap');
+    // [GUARD] Header tidak dikenali → berhenti dengan pesan jelas (bukan impor kosong diam-diam)
+    if (iNis < 0 || iP < 0 || iK < 0 || iS < 0) {
+      throw new Error("Kolom NIS / Pengetahuan / Keterampilan / Sikap tidak ditemukan. Unduh ulang template terbaru lalu isi sesuai header.");
+    }
+    const iNamaEff = iNama >= 0 ? iNama : iNis + 1;
+
+    // Nilai angka di-clamp 0-100 (seperti import per-kategori); teks non-angka dipertahankan apa adanya.
+    const bersihAngka = (raw) => {
+      if (raw === "" || raw === null || raw === undefined) return { v: "", koreksi: '' };
+      if (isNaN(raw)) return { v: String(raw), koreksi: '' };
+      let n = Number(raw), koreksi = '';
+      if (n > 100) { n = 100; koreksi = 'diclamp ke 100'; }
+      else if (n < 0) { n = 0; koreksi = 'diclamp ke 0'; }
+      return { v: n, koreksi };
+    };
+
+    const nisSet = new Set(listMuridKelas.map(m => String(m.NIS)));
+    const baris = [];
+    for (let i = 7; i < jsonArray.length; i++) {
+      const row = jsonArray[i];
+      if (!row || !row[iNis]) continue;
+      const nis = String(row[iNis]).toString().trim();
+      const nisn = iNisn >= 0 ? String(row[iNisn] || '').trim() : '';
+      const nama = String(row[iNamaEff] || '').trim();
+      const p = bersihAngka(row[iP]), k = bersihAngka(row[iK]), s = bersihAngka(row[iS]);
+      const sel = {
+        no: { v: (row[0] || baris.length + 1) }, nis: { v: nis }, nisn: { v: nisn }, nama: { v: nama },
+        Pengetahuan: { v: p.v, cls: p.koreksi ? 'warn' : undefined, alasan: p.koreksi || undefined },
+        Keterampilan: { v: k.v, cls: k.koreksi ? 'warn' : undefined, alasan: k.koreksi || undefined },
+        Sikap: { v: s.v, cls: s.koreksi ? 'warn' : undefined, alasan: s.koreksi || undefined }
+      };
+      if (!nisSet.has(nis) && !document.querySelector(`tr[data-nis="${nis}"]`)) {
+        baris.push({ status: 'bad', alasan: `NIS ${nis} tidak ada di daftar nilai aktif`, sel: { ...sel, nis: { v: nis, cls: 'bad', alasan: 'NIS tidak ditemukan' } } });
+        continue;
+      }
+      const pRaw = (p.v === "" ? "" : p.v), kRaw = (k.v === "" ? "" : k.v), sRaw = (s.v === "" ? "" : s.v);
+      if (pRaw === "" && kRaw === "" && sRaw === "") {
+        baris.push({ status: 'bad', alasan: `NIS ${nis} (${nama || '-'}): tidak ada nilai terisi`, sel });
+        continue;
+      }
+      const adaKoreksi = !!(p.koreksi || k.koreksi || s.koreksi);
+      baris.push({ status: adaKoreksi ? 'warn' : 'ok', alasan: adaKoreksi ? `NIS ${nis}: sebagian nilai dikoreksi otomatis` : '', sel, raw: { nis, nama, p: pRaw, k: kRaw, s: sRaw } });
+    }
+
+    const kolom = [
+      { k: 'no', l: 'No' }, { k: 'nis', l: 'NIS' }, { k: 'nisn', l: 'NISN' }, { k: 'nama', l: 'Nama' },
+      { k: 'Pengetahuan', l: 'Pengetahuan' }, { k: 'Keterampilan', l: 'Keterampilan' }, { k: 'Sikap', l: 'Sikap' }
+    ];
+
+    bukaPreviewImport({
+      judul: 'Import Nilai Lengkap (P/K/S)',
+      namaFile: file.name,
+      kolom, baris, mismatch,
+      labelTerapkan: 'Terapkan & Simpan P/K/S',
+      onTerapkan: (rowsValid) => terapkanImportFinalPKS(rowsValid.map(r => r.raw).filter(Boolean)),
+      onReupload: openImportFinalPKS
+    });
+  } catch (err) {
+    Swal.fire('Error Import', err.message, 'error');
+  }
+}
+/** Terapkan import P/K/S: upsert 3 baris `nilai`/siswa (merge JSONB), simpan, lalu muat ulang. */
+async function terapkanImportFinalPKS(rows) {
+  const mapel = document.getElementById('select-mapel-nilai').value;
+  const kelas = document.getElementById('select-kelas-nilai').value;
+  const idGuru = currentUser && currentUser.user ? (currentUser.user["ID Akun Guru"] || "") : "";
+
+  // Ambil JSONB lama → merge agar kolom lain (UTS, CP*, deskripsi, dll.) TIDAK hilang.
+  // (upsert mengganti SELURUH kolom `data`, jadi penulisan naif akan menghapus nilai lain.)
+  const petaLama = {};
+  try {
+    const { data: lama, error } = await supaClient.from('nilai')
+      .select('nis, kategori, data')
+      .in('kategori', KATEGORI_PKS)
+      .eq('mapel', mapel).eq('ekskul', '')
+      .eq('kelas', kelas).eq('tahun', currentTahun).eq('semester', currentSemesterNilai);
+    if (error) throw error;
+    (lama || []).forEach(r => { petaLama[String(r.nis) + '|' + r.kategori] = r.data || {}; });
+  } catch (e) {
+    console.warn('Gagal memuat nilai lama (merge JSONB P/K/S):', e.message);
+  }
+
+  const upsertRows = [];
+  let nSiswa = 0;
+  (rows || []).forEach(r => {
+    const nis = String((r && r.nis) || '').trim();
+    if (!nis) return;
+    const m = listMuridKelas.find(x => String(x.NIS) === nis);
+    const nama = (m && m["Nama Lengkap"]) || r.nama || "";
+    let ada = false;
+    [['p', KATEGORI_PKS[0]], ['k', KATEGORI_PKS[1]], ['s', KATEGORI_PKS[2]]].forEach(pasangan => {
+      const key = pasangan[0], kategori = pasangan[1];
+      const val = r[key];
+      if (val === "" || val === null || val === undefined || isNaN(Number(val))) return;
+      const num = Number(val);
+      const dataLama = petaLama[nis + '|' + kategori] || {};
+      upsertRows.push({
+        nis, nama, kategori,
+        mapel, ekskul: '',
+        kelas: kelasEfektifSiswa(nis, kelas),
+        tahun: currentTahun, semester: currentSemesterNilai,
+        id_guru: idGuru,
+        data: { ...dataLama, "Nilai Akhir Raport": num, "Predikat": hitungPredikat(num) }
+      });
+      ada = true;
+    });
+    if (ada) nSiswa++;
+  });
+
+  if (upsertRows.length === 0) {
+    return Swal.fire({ icon: 'info', title: 'Tidak Ada Nilai', text: 'Tidak ada nilai yang dapat disimpan (semua kolom nilai kosong).', background: '#1e293b', color: '#fff' });
+  }
+
+  Swal.fire({ title: 'Menyimpan...', html: '<div class="text-xs text-slate-300">Menyimpan nilai P/K/S ke server</div>', allowOutsideClick: false, didOpen: () => Swal.showLoading(), background: '#1e293b', color: '#fff' });
+
+  try {
+    const { error } = await supaClient.from('nilai').upsert(upsertRows, { onConflict: 'nis,kategori,mapel,ekskul,tahun,semester' });
+    if (error) throw error;
+    cacheNilaiKosongkan(); // snapshot nilai kini usang
+    Swal.fire({ icon: 'success', title: 'Sukses', text: `${nSiswa} siswa diperbarui (${upsertRows.length} entri nilai P/K/S tersimpan).`, background: '#1e293b', color: '#fff' });
+    setTimeout(() => loadDataNilai(true), 800);
+  } catch (err) {
+    console.error('Gagal menyimpan import P/K/S:', err.message || err, err.code);
+    Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message || 'Terjadi kesalahan saat menyimpan.', background: '#1e293b', color: '#fff' });
+  }
 }
 
 // --- UPDATE: EXPORT ROUTER ---
@@ -8672,20 +9051,6 @@ function unduhExcelDariHTML(htmlBody, namaFile) {
   a.href = url; a.download = `${namaFile}.xls`; document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1500); // FIX LOW-BUG: revoke blob URL
 }
-
-window.exportNilaiExcel = function() {
-  // Kategori Ekstrakurikuler: langsung ekspor template Eskul (tanpa dialog Lengkap/Raport)
-  if (currentKategoriNilai === "Data Nilai Eskul") {
-    const m = document.getElementById('select-mapel-nilai').value, k = document.getElementById('select-kelas-nilai').value;
-    unduhExcelDariHTML(getExportHTMLDaftarNilaiRaport(), `Nilai_Ekstrakurikuler_${m}_${k}`);
-    return;
-  }
-  dialogOpsiExportNilai('<i class="fa-solid fa-file-excel text-green-400"></i> Export Excel', (opt) => {
-    const m = document.getElementById('select-mapel-nilai').value, k = document.getElementById('select-kelas-nilai').value;
-    const htmlBody = opt === 'raport' ? getExportHTMLDaftarNilaiRaport() : getExportHTMLNilai();
-    unduhExcelDariHTML(htmlBody, `${opt === 'raport' ? 'Nilai_Raport' : 'Nilai'}_${m}_${k}`);
-  });
-};
 
 // ==========================================
 // ROUTER EXPORT PDF
@@ -8960,6 +9325,17 @@ function cetakDaftarNilaiRaportPDF() {
 }
 
 
+/** Pilih <table> data (bukan tabel info/legenda/tanda-tangan) dari HTML laporan:
+ *  ambil tabel dengan jumlah sel (th+td) terbanyak. Dipakai oleh export Excel (SheetJS). */
+function pilihTabelDataExport(doc) {
+  const tables = [...doc.querySelectorAll('table')];
+  if (tables.length === 0) return null;
+  return tables.reduce((best, t) => {
+    const n = t.querySelectorAll('th, td').length;
+    return n > best.n ? { t, n } : best;
+  }, { t: null, n: -1 }).t;
+}
+
 // ==========================================
 // ROUTER EXPORT EXCEL (MENGGUNAKAN SHEETJS)
 // ==========================================
@@ -8995,7 +9371,7 @@ function exportNilaiExcel() {
       // Konversi string HTML ke dalam Elemen DOM virtual untuk dibaca SheetJS
       const parser = new DOMParser();
       const doc = parser.parseFromString(htmlRaw, 'text/html');
-      const table = doc.querySelector('table');
+      const table = pilihTabelDataExport(doc);
       
       if (!table) throw new Error("Format tabel data tidak ditemukan.");
 
