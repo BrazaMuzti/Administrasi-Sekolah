@@ -8527,14 +8527,72 @@ function terapkanImportNilai(rowsValid) {
 
 // ==========================================
 // [FITUR BARU] IMPORT & EXPORT NILAI LENGKAP (PENGETAHUAN / KETERAMPILAN / SIKAP)
-// Satu sheet ringkas: No, NIS, NISN, Nama, Pengetahuan, Keterampilan, Sikap.
-// Nilai yang diimpor = "Nilai Akhir Raport" tiap kategori; JSONB lain dipertahankan (merge).
+// Satu sheet: No, NIS, NISN, Nama + kolom nilai DETAIL dinamis per kategori
+// (Pengetahuan: KD/UTS/UAS; Keterampilan: Prak/Projek/Porto; Sikap: CP/Diri/Jurnal).
+// Nilai Akhir Raport & Predikat dihitung ulang otomatis; JSONB lain dipertahankan (merge).
 // ==========================================
 const KATEGORI_PKS = ["Data Nilai Pengetahuan", "Data Nilai Keterampilan", "Data Nilai Sikap"];
+/** Peta kode grup kolom (P/K/S) → nama kategori (dipakai lintas template/export/import). */
+const NAMA_KAT_PKS = { P: KATEGORI_PKS[0], K: KATEGORI_PKS[1], S: KATEGORI_PKS[2] };
 
-/** Ambil peta Nilai Akhir Raport P/K/S murid utk filter aktif → { [nis]: { p, k, s } }.
+/** Muat konfigurasi kolom aktif P/K/S (Pengetahuan/Keterampilan/Sikap) utk mapel aktif.
+ *  Satu query `nilai_konfigurasi`; fallback ke konfigurasiNilaiDefault(kategori).
+ *  Mengembalikan { p, k, s } (objek config per kategori). */
+async function muatKonfigurasiPKS() {
+  const mapel = document.getElementById('select-mapel-nilai').value;
+  const hasil = {};
+  KATEGORI_PKS.forEach(kat => { hasil[kat] = konfigurasiNilaiDefault(kat); });
+  try {
+    const { data, error } = await supaClient.from('nilai_konfigurasi')
+      .select('kategori, config').in('kategori', KATEGORI_PKS).eq('mapel', mapel);
+    if (error) throw error;
+    (data || []).forEach(r => { if (r && r.config) hasil[r.kategori] = r.config; });
+  } catch (e) {
+    console.warn('Gagal memuat konfigurasi kolom P/K/S, memakai default:', e.message);
+  }
+  return { p: hasil[KATEGORI_PKS[0]], k: hasil[KATEGORI_PKS[1]], s: hasil[KATEGORI_PKS[2]] };
+}
+
+/** SATU-SATUNYA sumber kolom dinamis P/K/S. Urut: Pengetahuan → Keterampilan → Sikap.
+ *  Tiap descriptor: { grup, header (label di template/export), jsKey (kunci JSONB `data`),
+ *  kat ('P'|'K'|'S'), min, max }. Iterasi mengikuti config aktif (sama seperti tabel nilai). */
+function kolomDinamisPKS(cfgP, cfgK, cfgS) {
+  const cP = cfgP || {}, cK = cfgK || {}, cS = cfgS || {};
+  const n = (v, d) => { const x = Number(v); return (!isNaN(x) && x > 0) ? x : d; };
+  const LRT = ['A', 'B', 'C', 'D'];
+  const out = [];
+  // --- Pengetahuan: KD (T1/T2/UH) + UTS + UAS ---
+  const maxKD = n(cP.active_kd, 2);
+  for (let i = 0; i < maxKD; i++) {
+    const L = LETTERS_KD[i];
+    out.push({ grup: 'Pengetahuan', header: `KD ${L} T1`, jsKey: `KD ${L} T1`, kat: 'P', min: 0, max: 100 });
+    out.push({ grup: 'Pengetahuan', header: `KD ${L} T2`, jsKey: `KD ${L} T2`, kat: 'P', min: 0, max: 100 });
+    out.push({ grup: 'Pengetahuan', header: `KD ${L} UH`, jsKey: `KD ${L} UH`, kat: 'P', min: 0, max: 100 });
+  }
+  out.push({ grup: 'Pengetahuan', header: 'UTS', jsKey: 'UTS', kat: 'P', min: 0, max: 100 });
+  out.push({ grup: 'Pengetahuan', header: 'UAS', jsKey: 'UAS/UKK', kat: 'P', min: 0, max: 100 });
+  // --- Keterampilan: Praktik per Sub-CP + Projek + Portofolio ---
+  const maxCPK = n(cK.active_cp, 2), maxSubK = n(cK.active_sub_cp, 4), maxProj = n(cK.active_proj, 4), maxPort = n(cK.active_port, 4);
+  for (let i = 0; i < maxCPK; i++) {
+    const L = LRT[i];
+    for (let j = 1; j <= maxSubK; j++) out.push({ grup: 'Keterampilan', header: `Prak ${L}_${j}`, jsKey: `Prak ${L} ${j}`, kat: 'K', min: 0, max: 100 });
+  }
+  for (let j = 1; j <= maxProj; j++) out.push({ grup: 'Keterampilan', header: `Proj_${j}`, jsKey: `Projek ${j}`, kat: 'K', min: 0, max: 100 });
+  for (let j = 1; j <= maxPort; j++) out.push({ grup: 'Keterampilan', header: `Port_${j}`, jsKey: `Porto ${j}`, kat: 'K', min: 0, max: 100 });
+  // --- Sikap: CP per Sub + Penilaian Diri + Jurnal (skala 1-4) ---
+  const maxCPS = n(cS.active_cp, 3), maxSubS = n(cS.active_sub_cp, 3);
+  for (let i = 0; i < maxCPS; i++) {
+    const L = LRT[i];
+    for (let j = 1; j <= maxSubS; j++) out.push({ grup: 'Sikap', header: `CP_${L}${j}`, jsKey: `CP ${L}${j}`, kat: 'S', min: 1, max: 4 });
+  }
+  out.push({ grup: 'Sikap', header: 'Diri', jsKey: 'Penilaian Diri', kat: 'S', min: 1, max: 4 });
+  out.push({ grup: 'Sikap', header: 'Jurnal', jsKey: 'Nilai Jurnal', kat: 'S', min: 1, max: 4 });
+  return out;
+}
+
+/** Ambil seluruh JSONB `data` nilai P/K/S murid utk filter aktif → { [nis]: { [kategori]: data } }.
  *  Satu query (in kategori) mengikuti pola cacheNilaiPasangan di loadDataNilai. */
-async function ambilNilaiAkhirPKS() {
+async function ambilNilaiDetailPKS() {
   const mapel = document.getElementById('select-mapel-nilai').value;
   const kelas = document.getElementById('select-kelas-nilai').value;
   const { data, error } = await supaClient.from('nilai')
@@ -8546,18 +8604,100 @@ async function ambilNilaiAkhirPKS() {
   const peta = {};
   (data || []).forEach(r => {
     const key = String(r.nis);
-    if (!peta[key]) peta[key] = { p: "", k: "", s: "" };
-    const na = (r.data || {})["Nilai Akhir Raport"];
-    const v = (na === "" || na === null || na === undefined || isNaN(Number(na))) ? "" : Number(na);
-    if (r.kategori === KATEGORI_PKS[0]) peta[key].p = v;
-    else if (r.kategori === KATEGORI_PKS[1]) peta[key].k = v;
-    else if (r.kategori === KATEGORI_PKS[2]) peta[key].s = v;
+    if (!peta[key]) peta[key] = {};
+    peta[key][r.kategori] = r.data || {};
   });
   return peta;
 }
+/** Rekomputasi MURNI (tanpa DOM) komponen turunan Pengetahuan dari objek `data` gabungan.
+ *  Meniru rumus kalkulasiPengetahuan: Rerata KD → Rerata CP → NA berbobot (cp/uts/uas). */
+function hitungPengetahuanPKS(dt, cfg) {
+  const b = (cfg && cfg.bobot) || {};
+  const bp = (Number(b.cp) || 0) / 100, bu = (Number(b.uts) || 0) / 100, ba = (Number(b.uas) || 0) / 100;
+  const maxKD = Number(cfg && cfg.active_kd) || 2;
+  const num = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+  const up = {};
+  let total = 0, kdT = 0;
+  for (let i = 0; i < maxKD; i++) {
+    const L = LETTERS_KD[i];
+    const arr = [`KD ${L} T1`, `KD ${L} T2`, `KD ${L} UH`].map(k => num(dt[k])).filter(v => v !== null);
+    const rta = arr.length ? Math.round(calcRerata(arr)) : "";
+    up[`KD ${L} Rata-rata`] = rta;
+    up[`KD ${L} Predikat`] = rta !== "" ? hitungPredikat(rta) : "-";
+    if (rta !== "") { total += Number(rta); kdT++; }
+  }
+  const rerataCP = kdT > 0 ? Math.round(total / kdT) : "";
+  const uts = num(dt["UTS"]), uas = num(dt["UAS/UKK"]);
+  up["Rerata CP"] = rerataCP;
+  let na = "";
+  if (rerataCP !== "" || uts !== null || uas !== null) {
+    na = Math.round((Number(rerataCP) || 0) * bp + (uts || 0) * bu + (uas || 0) * ba);
+  }
+  up["Nilai Akhir Raport"] = na;
+  up["Predikat"] = na !== "" ? hitungPredikat(na) : "-";
+  return up;
+}
 
-/** HTML rekap panjang (Pengetahuan/Keterampilan/Sikap) — sumber export Excel & PDF. */
-function getExportHTMLLengkapPKS(peta) {
+/** Rekomputasi MURNI Keterampilan: Optimum per CP → Rerata Optimum/Projek/Porto → NA berbobot. */
+function hitungKeterampilanPKS(dt, cfg) {
+  const b = (cfg && cfg.bobot) || {};
+  const bp = (Number(b.prak) || 0) / 100, bj = (Number(b.proj) || 0) / 100, bt = (Number(b.port) || 0) / 100;
+  const maxCP = Number(cfg && cfg.active_cp) || 2, maxSub = Number(cfg && cfg.active_sub_cp) || 4;
+  const maxProj = Number(cfg && cfg.active_proj) || 4, maxPort = Number(cfg && cfg.active_port) || 4;
+  const LRT = ['A', 'B', 'C', 'D'];
+  const num = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+  const up = {};
+  const allOpt = [];
+  for (let i = 0; i < maxCP; i++) {
+    const L = LRT[i];
+    const arr = [];
+    for (let j = 1; j <= maxSub; j++) { const v = num(dt[`Prak ${L} ${j}`]); if (v !== null) arr.push(v); }
+    const opt = arr.length ? Math.max(...arr) : "";
+    up[`Optimum ${L}`] = opt;
+    if (opt !== "") allOpt.push(opt);
+  }
+  up["Rerata Optimum"] = allOpt.length ? Math.round(calcRerata(allOpt)) : "";
+  const arrProj = [], arrPort = [];
+  for (let j = 1; j <= maxProj; j++) { const v = num(dt[`Projek ${j}`]); if (v !== null) arrProj.push(v); }
+  for (let j = 1; j <= maxPort; j++) { const v = num(dt[`Porto ${j}`]); if (v !== null) arrPort.push(v); }
+  const rtaProj = arrProj.length ? Math.round(calcRerata(arrProj)) : "";
+  const rtaPort = arrPort.length ? Math.round(calcRerata(arrPort)) : "";
+  up["Rerata Projek"] = rtaProj;
+  up["Rerata Porto"] = rtaPort;
+  let na = "";
+  const rerataOpt = up["Rerata Optimum"];
+  if (rerataOpt !== "" || rtaProj !== "" || rtaPort !== "") {
+    na = Math.round((Number(rerataOpt) || 0) * bp + (Number(rtaProj) || 0) * bj + (Number(rtaPort) || 0) * bt);
+  }
+  up["Nilai Akhir Raport"] = na;
+  up["Predikat"] = na !== "" ? hitungPredikat(na) : "-";
+  return up;
+}
+
+/** Rekomputasi MURNI Sikap: rata CP (1-4) + Diri + Teman Sejawat (tersimpan) + Jurnal → NA berbobot
+ *  (bobot dari cfg.sikap_teman.bobot, default 25/25/25/25). */
+function hitungSikapPKS(dt, cfg) {
+  const pct = (v) => (v === 0 || v) ? Math.max(0, Number(v)) : 25;
+  const bb = (cfg && cfg.sikap_teman && cfg.sikap_teman.bobot) || {};
+  const bw = { obs: pct(bb.obs), diri: pct(bb.diri), teman: pct(bb.teman), jurnal: pct(bb.jurnal) };
+  const maxCP = Number(cfg && cfg.active_cp) || 3, maxSub = Number(cfg && cfg.active_sub_cp) || 3;
+  const LRT = ['A', 'B', 'C', 'D'];
+  const num = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+  const arrCP = [];
+  for (let i = 0; i < maxCP; i++) for (let j = 1; j <= maxSub; j++) { const v = num(dt[`CP ${LRT[i]}${j}`]); if (v !== null) arrCP.push(v); }
+  const rataCP = arrCP.length ? arrCP.reduce((a, b2) => a + b2, 0) / arrCP.length : "";
+  const vDiri = num(dt["Penilaian Diri"]), vTeman = num(dt["Nilai Teman Sejawat"]), vJurnal = num(dt["Nilai Jurnal"]);
+  const ke100 = (v) => (v === "" || v === null) ? 0 : (Number(v) / 4) * 100;
+  let na = "";
+  if (rataCP !== "" || vDiri !== null || vTeman !== null || vJurnal !== null) {
+    na = Math.round(ke100(rataCP) * bw.obs / 100 + ke100(vDiri) * bw.diri / 100 + ke100(vTeman) * bw.teman / 100 + ke100(vJurnal) * bw.jurnal / 100);
+  }
+  return { "Nilai Akhir Raport": na, "Predikat": na !== "" ? hitungPredikat(na) : "-" };
+}
+
+/** HTML rekap panjang (Pengetahuan/Keterampilan/Sikap) dgn kolom DINAMIS — sumber export Excel & PDF.
+ *  peta: { [nis]: { [kategori]: data } }; cfgP/cfgK/cfgS: konfigurasi kolom aktif per kategori. */
+function getExportHTMLLengkapPKS(peta, cfgP, cfgK, cfgS) {
   const mapel = document.getElementById('select-mapel-nilai').value;
   const kelas = document.getElementById('select-kelas-nilai').value;
   const waliKelas = getNamaWaliKelas(kelas);
@@ -8565,17 +8705,29 @@ function getExportHTMLLengkapPKS(peta) {
   const kepsek = namaKepsekGlobal || "_____________________";
   const cell = (x) => (x === "" || x === null || x === undefined) ? '' : x;
 
+  const descs = kolomDinamisPKS(cfgP, cfgK, cfgS);
+  const grupInfo = [
+    { nama: 'Pengetahuan', bg: '#dbeafe' },
+    { nama: 'Keterampilan', bg: '#dcfce7' },
+    { nama: 'Sikap', bg: '#fef9c3' }
+  ].map(g => ({ ...g, list: descs.filter(d => d.grup === g.nama) })).filter(g => g.list.length > 0);
+
+  const headGroup = grupInfo.map(g => `<th colspan="${g.list.length}" style="border:1px solid #333; padding:4px; background:${g.bg};">${g.nama}</th>`).join('');
+  const headSub = descs.map(d => `<th style="border:1px solid #333; padding:3px; background:#f8fafc; font-weight:normal; white-space:nowrap;">${escapeHtml(d.header)}</th>`).join('');
+
   const rowsHTML = urutMuridTampil().map((m, idx) => {
-    const v = (peta && peta[String(m.NIS)]) || {};
+    const dataKat = (peta && peta[String(m.NIS)]) || {};
+    const tds = descs.map(d => {
+      const v = (dataKat[NAMA_KAT_PKS[d.kat]] || {})[d.jsKey];
+      return `<td style="border:1px solid #333; padding:3px; text-align:center;">${cell(v)}</td>`;
+    }).join('');
     return `
       <tr>
         <td style="border:1px solid #333; padding:4px; text-align:center; width:30px;">${idx + 1}</td>
         <td style="border:1px solid #333; padding:4px; text-align:center; width:70px;">${m["NIS"] || '-'}</td>
         <td style="border:1px solid #333; padding:4px; text-align:center; width:80px;">${m["NISN"] || '-'}</td>
         <td style="border:1px solid #333; padding:4px; text-align:left;">${escapeHtml(m["Nama Lengkap"] || '')}</td>
-        <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${cell(v.p)}</td>
-        <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${cell(v.k)}</td>
-        <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${cell(v.s)}</td>
+        ${tds}
       </tr>`;
   }).join('');
 
@@ -8598,17 +8750,16 @@ function getExportHTMLLengkapPKS(peta) {
           </td>
         </tr>
       </table>
-      <table style="width:100%; border-collapse:collapse; font-size:10px; text-align:center;">
+      <table style="width:100%; border-collapse:collapse; font-size:9px; text-align:center;">
         <thead>
           <tr>
-            <th style="border:1px solid #333; padding:4px; background:#e2e8f0;">No</th>
-            <th style="border:1px solid #333; padding:4px; background:#e2e8f0;">NIS</th>
-            <th style="border:1px solid #333; padding:4px; background:#e2e8f0;">NISN</th>
-            <th style="border:1px solid #333; padding:4px; background:#e2e8f0; text-align:left;">Nama Siswa</th>
-            <th style="border:1px solid #333; padding:4px; background:#dbeafe;">Pengetahuan</th>
-            <th style="border:1px solid #333; padding:4px; background:#dcfce7;">Keterampilan</th>
-            <th style="border:1px solid #333; padding:4px; background:#fef9c3;">Sikap</th>
+            <th rowspan="2" style="border:1px solid #333; padding:4px; background:#e2e8f0;">No</th>
+            <th rowspan="2" style="border:1px solid #333; padding:4px; background:#e2e8f0;">NIS</th>
+            <th rowspan="2" style="border:1px solid #333; padding:4px; background:#e2e8f0;">NISN</th>
+            <th rowspan="2" style="border:1px solid #333; padding:4px; background:#e2e8f0; text-align:left;">Nama Siswa</th>
+            ${headGroup}
           </tr>
+          <tr>${headSub}</tr>
         </thead>
         <tbody>${rowsHTML}</tbody>
       </table>
@@ -8626,8 +8777,9 @@ async function exportNilaiLengkapPKSExcel() {
     return Swal.fire({ icon: 'error', title: 'Library Hilang', text: 'Library SheetJS (XLSX) belum dimuat di index.html.', background: '#1e293b', color: '#fff' });
   }
   try {
-    const peta = await ambilNilaiAkhirPKS();
-    const doc = new DOMParser().parseFromString(getExportHTMLLengkapPKS(peta), 'text/html');
+    const peta = await ambilNilaiDetailPKS();
+    const { p: cfgP, k: cfgK, s: cfgS } = await muatKonfigurasiPKS();
+    const doc = new DOMParser().parseFromString(getExportHTMLLengkapPKS(peta, cfgP, cfgK, cfgS), 'text/html');
     const table = pilihTabelDataExport(doc);
     if (!table) throw new Error("Format tabel data tidak ditemukan.");
     const wb = XLSX.utils.table_to_book(table, { sheet: "Rekap PKS" });
@@ -8643,8 +8795,9 @@ async function exportNilaiLengkapPKSExcel() {
 /** Cetak PDF (print preview) rekap nilai lengkap P/K/S untuk filter aktif. */
 async function exportNilaiLengkapPKSPDF() {
   try {
-    const peta = await ambilNilaiAkhirPKS();
-    const htmlRaw = getExportHTMLLengkapPKS(peta);
+    const peta = await ambilNilaiDetailPKS();
+    const { p: cfgP, k: cfgK, s: cfgS } = await muatKonfigurasiPKS();
+    const htmlRaw = getExportHTMLLengkapPKS(peta, cfgP, cfgK, cfgS);
     const printWindow = window.open('', '_blank');
     if (!printWindow) { Swal.fire({ icon: 'error', title: 'Popup Diblokir', text: 'Izinkan popup untuk mencetak PDF.', background: '#1e293b', color: '#fff' }); return; }
     printWindow.document.write(`
@@ -8680,9 +8833,10 @@ function openImportFinalPKS() {
     title: '<div class="text-base font-bold text-emerald-400"><i class="fa-solid fa-file-import"></i> Import Nilai Lengkap (P/K/S)</div>',
     html: `
       <div class="text-sm text-slate-300 mb-4 text-left">
-        1. Unduh template (kolom: No, NIS, NISN, Nama, Pengetahuan, Keterampilan, Sikap).<br>
-        2. Isi <b>Nilai Akhir Raport</b> (angka 0-100). Kolom kosong dilewati (tidak menimpa).<br>
-        3. Upload kembali file yang sudah diisi ke sini.
+        1. Unduh template. Kolom nilai <b>dinamis</b> mengikuti konfigurasi aktif: Pengetahuan (KD/UTS/UAS), Keterampilan (Prak/Projek/Porto), Sikap (CP/Diri/Jurnal).<br>
+        2. Isi nilai detail tiap kolom (Pengetahuan & Keterampilan: angka 0-100; Sikap: angka 1-4). Kolom kosong dilewati (tidak menimpa).<br>
+        3. Nilai Akhir Raport &amp; Predikat tiap kategori dihitung ulang otomatis dari nilai detail.<br>
+        4. Upload kembali file yang sudah diisi ke sini.
       </div>
       <button onclick="downloadTemplateFinalPKS()" class="w-full mb-4 bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded shadow-md text-xs font-bold transition"><i class="fa-solid fa-download"></i> Download Format Template P/K/S</button>
       <div class="border-t border-white/20 pt-4">
@@ -8701,27 +8855,35 @@ function openImportFinalPKS() {
   });
 }
 
-/** Unduh template import P/K/S — kolom nilai sudah terisi dari Nilai Akhir Raport tersimpan. */
+/** Unduh template import P/K/S — kolom DINAMIS per kategori (dari config aktif);
+ *  nilai tiap kolom detail sudah terisi dari JSONB `data` tersimpan. */
 async function downloadTemplateFinalPKS() {
   if (typeof XLSX === 'undefined') return Swal.fire('Error', 'Library SheetJS tidak ditemukan.', 'error');
   const mapel = document.getElementById('select-mapel-nilai').value;
   const kelas = document.getElementById('select-kelas-nilai').value;
   let peta = {};
-  try { peta = await ambilNilaiAkhirPKS(); } catch (e) { console.warn('Gagal memuat nilai P/K/S utk template:', e.message); }
+  try { peta = await ambilNilaiDetailPKS(); } catch (e) { console.warn('Gagal memuat nilai P/K/S utk template:', e.message); }
+  const kfg = await muatKonfigurasiPKS();
+  const descs = kolomDinamisPKS(kfg.p, kfg.k, kfg.s);
 
-  const headers = ["No", "NIS", "NISN", "Nama Siswa", "Pengetahuan", "Keterampilan", "Sikap"];
+  const headers = ["No", "NIS", "NISN", "Nama Siswa", ...descs.map(d => d.header)];
   const dataRows = [
     ["FORMAT IMPORT NILAI LENGKAP (P/K/S)", ""],
     ["Tahun", currentTahun],
     ["Semester", currentSemesterNilai],
     ["Mapel", mapel],
     ["Kelas", kelas],
-    ["INFO", "Isi kolom Pengetahuan/Keterampilan/Sikap dengan Nilai Akhir Raport (angka 0-100). Biarkan kosong bila tidak ingin mengubah."],
+    ["INFO", "Isi nilai DETAIL tiap kolom (Pengetahuan & Keterampilan: angka 0-100; Sikap: angka 1-4). Kolom kosong dilewati. Nilai Akhir Raport dihitung ulang otomatis."],
     headers
   ];
   listMuridKelas.forEach((m, idx) => {
-    const v = peta[String(m.NIS)] || {};
-    dataRows.push([idx + 1, m.NIS, m["NISN"] || "", m["Nama Lengkap"], v.p ?? "", v.k ?? "", v.s ?? ""]);
+    const dataKat = peta[String(m.NIS)] || {};
+    const row = [idx + 1, m.NIS, m["NISN"] || "", m["Nama Lengkap"]];
+    descs.forEach(d => {
+      const v = (dataKat[NAMA_KAT_PKS[d.kat]] || {})[d.jsKey];
+      row.push(v === null || v === undefined ? "" : v);
+    });
+    dataRows.push(row);
   });
 
   const ws = XLSX.utils.aoa_to_sheet(dataRows);
@@ -8729,7 +8891,7 @@ async function downloadTemplateFinalPKS() {
   XLSX.utils.book_append_sheet(wb, ws, "Template_PKS");
   XLSX.writeFile(wb, `Template_Lengkap_PKS_${kelas}_${mapel}.xlsx`);
 }
-/** Baca & pratinjau file import P/K/S. Guard kolom + pesan jelas bila sheet tidak dikenali. */
+/** Baca & pratinjau file import P/K/S (kolom dinamis). Guard kolom + pesan jelas bila sheet tidak dikenali. */
 async function previewImportFinalPKS(file) {
   try {
     const jsonArray = await bacaExcelPertama(file);
@@ -8745,23 +8907,32 @@ async function previewImportFinalPKS(file) {
     if(tMapel != curMapel) mismatch.push(`Mapel (File: ${tMapel} · Terbuka: ${curMapel})`);
     if(tKelas != curKelas) mismatch.push(`Kelas (File: ${tKelas} · Terbuka: ${curKelas})`);
 
+    // Kolom dinamis dari konfigurasi aktif → peta header (lowercase) → descriptor
+    const kfg = await muatKonfigurasiPKS();
+    const descs = kolomDinamisPKS(kfg.p, kfg.k, kfg.s);
+    const headerMap = {};
+    descs.forEach(d => { headerMap[d.header.toLowerCase()] = d; });
+
     const headers = (jsonArray[6] || []).map(h => String(h == null ? '' : h).trim());
     const idxOf = (nama) => headers.findIndex(h => h.toLowerCase() === nama.toLowerCase());
     const iNis = idxOf('NIS'), iNisn = idxOf('NISN'), iNama = idxOf('Nama Siswa');
-    const iP = idxOf('Pengetahuan'), iK = idxOf('Keterampilan'), iS = idxOf('Sikap');
+    // Pasangan kolom nilai yang dikenali (indeks kolom + descriptor)
+    const kolomNilai = [];
+    headers.forEach((h, idx) => { const d = headerMap[h.toLowerCase()]; if (d) kolomNilai.push({ idx, desc: d }); });
     // [GUARD] Header tidak dikenali → berhenti dengan pesan jelas (bukan impor kosong diam-diam)
-    if (iNis < 0 || iP < 0 || iK < 0 || iS < 0) {
-      throw new Error("Kolom NIS / Pengetahuan / Keterampilan / Sikap tidak ditemukan. Unduh ulang template terbaru lalu isi sesuai header.");
+    if (iNis < 0 || kolomNilai.length === 0) {
+      throw new Error("Kolom NIS / kolom nilai P/K/S tidak ditemukan. Unduh ulang template terbaru lalu isi sesuai header.");
     }
     const iNamaEff = iNama >= 0 ? iNama : iNis + 1;
 
-    // Nilai angka di-clamp 0-100 (seperti import per-kategori); teks non-angka dipertahankan apa adanya.
-    const bersihAngka = (raw) => {
+    // Nilai di-clamp sesuai kategori (P/K: 0-100; Sikap: 1-4); teks non-angka dipertahankan apa adanya.
+    const bersihAngka = (raw, kat) => {
       if (raw === "" || raw === null || raw === undefined) return { v: "", koreksi: '' };
       if (isNaN(raw)) return { v: String(raw), koreksi: '' };
       let n = Number(raw), koreksi = '';
-      if (n > 100) { n = 100; koreksi = 'diclamp ke 100'; }
-      else if (n < 0) { n = 0; koreksi = 'diclamp ke 0'; }
+      const max = kat === 'S' ? 4 : 100, min = kat === 'S' ? 1 : 0;
+      if (n > max) { n = max; koreksi = `diclamp ke ${max}`; }
+      else if (n < min) { n = min; koreksi = `diclamp ke ${min}`; }
       return { v: n, koreksi };
     };
 
@@ -8773,29 +8944,30 @@ async function previewImportFinalPKS(file) {
       const nis = String(row[iNis]).toString().trim();
       const nisn = iNisn >= 0 ? String(row[iNisn] || '').trim() : '';
       const nama = String(row[iNamaEff] || '').trim();
-      const p = bersihAngka(row[iP]), k = bersihAngka(row[iK]), s = bersihAngka(row[iS]);
-      const sel = {
-        no: { v: (row[0] || baris.length + 1) }, nis: { v: nis }, nisn: { v: nisn }, nama: { v: nama },
-        Pengetahuan: { v: p.v, cls: p.koreksi ? 'warn' : undefined, alasan: p.koreksi || undefined },
-        Keterampilan: { v: k.v, cls: k.koreksi ? 'warn' : undefined, alasan: k.koreksi || undefined },
-        Sikap: { v: s.v, cls: s.koreksi ? 'warn' : undefined, alasan: s.koreksi || undefined }
-      };
+      const sel = { no: { v: (row[0] || baris.length + 1) }, nis: { v: nis }, nisn: { v: nisn }, nama: { v: nama } };
+      const rawVal = {};
+      let adaNilai = false, adaKoreksi = false;
+      kolomNilai.forEach(({ idx, desc }) => {
+        const b = bersihAngka(row[idx], desc.kat);
+        if (b.v !== "") adaNilai = true;
+        if (b.koreksi) adaKoreksi = true;
+        sel[desc.header] = { v: b.v, cls: b.koreksi ? 'warn' : undefined, alasan: b.koreksi || undefined };
+        if (b.v !== "" && !isNaN(Number(b.v))) rawVal[desc.jsKey] = Number(b.v);
+      });
       if (!nisSet.has(nis) && !document.querySelector(`tr[data-nis="${nis}"]`)) {
         baris.push({ status: 'bad', alasan: `NIS ${nis} tidak ada di daftar nilai aktif`, sel: { ...sel, nis: { v: nis, cls: 'bad', alasan: 'NIS tidak ditemukan' } } });
         continue;
       }
-      const pRaw = (p.v === "" ? "" : p.v), kRaw = (k.v === "" ? "" : k.v), sRaw = (s.v === "" ? "" : s.v);
-      if (pRaw === "" && kRaw === "" && sRaw === "") {
+      if (!adaNilai) {
         baris.push({ status: 'bad', alasan: `NIS ${nis} (${nama || '-'}): tidak ada nilai terisi`, sel });
         continue;
       }
-      const adaKoreksi = !!(p.koreksi || k.koreksi || s.koreksi);
-      baris.push({ status: adaKoreksi ? 'warn' : 'ok', alasan: adaKoreksi ? `NIS ${nis}: sebagian nilai dikoreksi otomatis` : '', sel, raw: { nis, nama, p: pRaw, k: kRaw, s: sRaw } });
+      baris.push({ status: adaKoreksi ? 'warn' : 'ok', alasan: adaKoreksi ? `NIS ${nis}: sebagian nilai dikoreksi otomatis` : '', sel, raw: { nis, nama, val: rawVal } });
     }
 
     const kolom = [
       { k: 'no', l: 'No' }, { k: 'nis', l: 'NIS' }, { k: 'nisn', l: 'NISN' }, { k: 'nama', l: 'Nama' },
-      { k: 'Pengetahuan', l: 'Pengetahuan' }, { k: 'Keterampilan', l: 'Keterampilan' }, { k: 'Sikap', l: 'Sikap' }
+      ...kolomNilai.map(({ desc }) => ({ k: desc.header, l: desc.header }))
     ];
 
     bukaPreviewImport({
@@ -8810,13 +8982,20 @@ async function previewImportFinalPKS(file) {
     Swal.fire('Error Import', err.message, 'error');
   }
 }
-/** Terapkan import P/K/S: upsert 3 baris `nilai`/siswa (merge JSONB), simpan, lalu muat ulang. */
+/** Terapkan import P/K/S: tulis tiap nilai detail (merge JSONB), hitung ulang NA/Predikat,
+ *  lalu upsert 1 baris `nilai`/siswa/kategori (merge-preserve), simpan, dan muat ulang. */
 async function terapkanImportFinalPKS(rows) {
   const mapel = document.getElementById('select-mapel-nilai').value;
   const kelas = document.getElementById('select-kelas-nilai').value;
   const idGuru = currentUser && currentUser.user ? (currentUser.user["ID Akun Guru"] || "") : "";
 
-  // Ambil JSONB lama → merge agar kolom lain (UTS, CP*, deskripsi, dll.) TIDAK hilang.
+  // Konfigurasi kolom aktif (untuk memetakan jsKey → kategori P/K/S)
+  const kfg = await muatKonfigurasiPKS();
+  const descs = kolomDinamisPKS(kfg.p, kfg.k, kfg.s);
+  const katDariJsKey = {};
+  descs.forEach(d => { katDariJsKey[d.jsKey] = d.kat; });
+
+  // Ambil JSONB lama → merge agar kolom lain (CP*, deskripsi, dll.) TIDAK hilang.
   // (upsert mengganti SELURUH kolom `data`, jadi penulisan naif akan menghapus nilai lain.)
   const petaLama = {};
   try {
@@ -8837,21 +9016,36 @@ async function terapkanImportFinalPKS(rows) {
     const nis = String((r && r.nis) || '').trim();
     if (!nis) return;
     const m = listMuridKelas.find(x => String(x.NIS) === nis);
-    const nama = (m && m["Nama Lengkap"]) || r.nama || "";
+    const nama = (m && m["Nama Lengkap"]) || (r && r.nama) || "";
+    const impor = (r && r.val) || {};
+    // Kelompokkan nilai detail yang diimpor ke tiap kategori (P/K/S)
+    const perKat = { P: {}, K: {}, S: {} };
+    Object.keys(impor).forEach(k => {
+      const kat = katDariJsKey[k];
+      if (!kat) return;
+      const v = impor[k];
+      if (v === "" || v === null || v === undefined || isNaN(Number(v))) return;
+      perKat[kat][k] = Number(v);
+    });
+
     let ada = false;
-    [['p', KATEGORI_PKS[0]], ['k', KATEGORI_PKS[1]], ['s', KATEGORI_PKS[2]]].forEach(pasangan => {
-      const key = pasangan[0], kategori = pasangan[1];
-      const val = r[key];
-      if (val === "" || val === null || val === undefined || isNaN(Number(val))) return;
-      const num = Number(val);
+    ['P', 'K', 'S'].forEach(kat => {
+      const imp = perKat[kat];
+      if (Object.keys(imp).length === 0) return; // kategori tanpa impor → biarkan apa adanya
+      const kategori = NAMA_KAT_PKS[kat];
       const dataLama = petaLama[nis + '|' + kategori] || {};
+      const merged = { ...dataLama, ...imp };
+      let turunan = {};
+      if (kat === 'P') turunan = hitungPengetahuanPKS(merged, kfg.p);
+      else if (kat === 'K') turunan = hitungKeterampilanPKS(merged, kfg.k);
+      else turunan = hitungSikapPKS(merged, kfg.s);
       upsertRows.push({
         nis, nama, kategori,
         mapel, ekskul: '',
         kelas: kelasEfektifSiswa(nis, kelas),
         tahun: currentTahun, semester: currentSemesterNilai,
         id_guru: idGuru,
-        data: { ...dataLama, "Nilai Akhir Raport": num, "Predikat": hitungPredikat(num) }
+        data: { ...merged, ...turunan }
       });
       ada = true;
     });
